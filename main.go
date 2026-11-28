@@ -1,16 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -36,23 +32,27 @@ type column struct {
 }
 
 type model struct {
-	columns                                    []column
-	git                                        map[string]gitStatus
-	focus                                      int
-	allowParent                                bool
-	reload                                     bool
-	showGit                                    bool
-	hidden                                     bool
-	order, width, height, start, previewOffset int
-	editing                                    bool
-	showHelp                                   bool
-	hidePreview                                bool
-	fullPreview                                bool
-	zoomColumn                                 bool
-	helpOffset                                 int
-	selected                                   bool
-	message                                    string
-	configPath                                 string
+	columns                             []column
+	git                                 map[string]gitStatus
+	focus                               int
+	allowParent                         bool
+	reload                              bool
+	showGit                             bool
+	hidden                              bool
+	order, width, height, start         int
+	editing                             bool
+	showHelp                            bool
+	zoomColumn                          bool
+	helpOffset                          int
+	selected                            bool
+	message                             string
+	configPath                          string
+	initialDir                          string
+	buffer                              []string
+	bufferFilter                        string
+	bufferSelected                      int
+	bufferOpen, bufferFocus, bufferZoom bool
+	bufferAutoZoom, savedColumnZoom     bool
 }
 
 var helpLines = []string{
@@ -62,9 +62,10 @@ var helpLines = []string{
 	"g / G         First / last item",
 	"[ / ]         Shift columns",
 	"z             Zoom / restore focused column",
-	"Page Up / Page Down   Scroll preview",
-	"p             Show / hide preview",
-	"P / Esc       Expand / restore preview",
+	"b             Add / remove item from buffer",
+	"Ctrl+b        Open / close buffer",
+	"Tab           Switch focus to / from buffer",
+	"Page Up / Page Down   Move through buffer",
 	".             Toggle hidden files",
 	"/             Filter names",
 	"Enter / Esc   Confirm / clear filter",
@@ -155,7 +156,6 @@ func (m *model) refresh() {
 			if e == nil || e.err != nil || e.info == nil || !e.info.IsDir() || filepath.Join(c.path, e.name) != m.columns[i+1].path {
 				m.columns = m.columns[:i+1]
 				m.focus = min(m.focus, i)
-				m.previewOffset = 0
 				break
 			}
 		}
@@ -180,7 +180,6 @@ func (m *model) refilter(filter string) {
 	if name != newName {
 		m.columns = m.columns[:m.focus+1]
 	}
-	m.previewOffset = 0
 }
 func (m *model) follow() {
 	c := m.current()
@@ -199,7 +198,6 @@ func (m *model) follow() {
 	path := filepath.Join(c.path, e.name)
 	if m.focus+1 < len(m.columns) && m.columns[m.focus+1].path == path {
 		m.focus++
-		m.previewOffset = 0
 		m.start = -1
 		return
 	}
@@ -218,13 +216,11 @@ func (m *model) follow() {
 			m.git[path] = status
 		}
 	}
-	m.previewOffset = 0
 	m.start = -1
 }
 func (m *model) back() {
 	if m.focus > 0 {
 		m.focus--
-		m.previewOffset = 0
 		m.start = -1
 		return
 	}
@@ -250,7 +246,6 @@ func (m *model) back() {
 			m.git[path] = status
 		}
 	}
-	m.previewOffset = 0
 	m.start = -1
 }
 
@@ -286,6 +281,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.bufferOpen && !m.zoomColumn && msg.Width < 48 && !m.bufferZoom {
+			m.bufferFocus, m.bufferZoom, m.bufferAutoZoom = true, true, true
+		}
 	case tea.KeyMsg:
 		key := msg.String()
 		if key == "ctrl+c" {
@@ -314,38 +312,73 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.editing {
+			filter := m.current().filter
+			if m.bufferFocus {
+				filter = m.bufferFilter
+			}
+			setFilter := func(value string) {
+				if m.bufferFocus {
+					m.setBufferFilter(value)
+				} else {
+					m.refilter(value)
+				}
+			}
 			switch key {
 			case "enter":
 				m.editing = false
 			case "esc":
 				m.editing = false
-				m.refilter("")
+				setFilter("")
 			case "backspace":
-				r := []rune(m.current().filter)
+				r := []rune(filter)
 				if len(r) > 0 {
-					m.refilter(string(r[:len(r)-1]))
+					setFilter(string(r[:len(r)-1]))
 				}
 			default:
 				if msg.Type == tea.KeyRunes {
-					m.refilter(m.current().filter + string(msg.Runes))
+					setFilter(filter + string(msg.Runes))
 				}
 			}
 			return m, nil
 		}
-		if m.fullPreview && key == "esc" {
-			m.fullPreview = false
-			return m, nil
-		}
-		if m.fullPreview && key == "q" {
-			return m, nil
-		}
 		m.message = ""
+		if key == "ctrl+b" {
+			m.toggleBuffer()
+			return m, nil
+		}
+		if key == "tab" {
+			if m.bufferOpen && !m.bufferZoom && !m.zoomColumn {
+				m.bufferFocus = !m.bufferFocus
+			}
+			return m, nil
+		}
+		if key == "z" && m.bufferFocus {
+			if !m.bufferZoom {
+				m.bufferZoom = true
+				m.bufferAutoZoom = false
+			} else if m.width >= 48 {
+				m.bufferZoom, m.bufferAutoZoom = false, false
+			}
+			return m, nil
+		}
+		if m.bufferFocus {
+			if handled, cmd := m.bufferKey(key); handled {
+				return m, cmd
+			}
+			if key != "?" && key != "q" {
+				return m, nil
+			}
+		}
 		c := m.current()
 		oldSelection := ""
 		if e := c.chosen(); e != nil {
 			oldSelection = e.name
 		}
 		switch key {
+		case "b":
+			if e := c.chosen(); e != nil {
+				m.toggleBufferPath(filepath.Join(c.path, e.name))
+			}
 		case "v", "e", "d":
 			e := c.chosen()
 			if e == nil {
@@ -372,24 +405,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "up", "k":
 			if c.selected > 0 {
 				c.selected--
-				m.previewOffset = 0
 			}
 			m.start = -1
 		case "down", "j":
 			if c.selected+1 < len(c.entries) {
 				c.selected++
-				m.previewOffset = 0
 			}
 			m.start = -1
 		case "g":
 			c.selected = 0
-			m.previewOffset = 0
 			m.start = -1
 		case "G":
 			if len(c.entries) > 0 {
 				c.selected = len(c.entries) - 1
 			}
-			m.previewOffset = 0
 			m.start = -1
 		case "right", "l", "enter":
 			m.follow()
@@ -410,25 +439,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.editing = true
 		case "esc":
 			m.refilter("")
-		case "pgdown":
-			lines := preview(c.path, c.chosen())
-			m.previewOffset = min(m.previewOffset+3, max(0, len(lines)-max(1, m.height-2)))
-		case "pgup":
-			m.previewOffset = max(0, m.previewOffset-3)
-		case "p":
-			if m.fullPreview {
-				m.fullPreview = false
-				m.hidePreview = true
-			} else {
-				m.hidePreview = !m.hidePreview
-			}
-		case "P":
-			m.fullPreview = !m.fullPreview
-			if m.fullPreview {
-				m.hidePreview = false
-			}
 		case "z":
-			m.fullPreview = false
 			m.zoomColumn = !m.zoomColumn
 		case "[":
 			if m.start < 0 {
@@ -471,69 +482,6 @@ func humanSize(size int64) string {
 	return fmt.Sprintf("%.1f %s (%d bytes)", value, units[i], size)
 }
 
-func preview(path string, e *entry) []string {
-	if e == nil {
-		return []string{"(empty)"}
-	}
-	lines := []string{e.name}
-	if e.link {
-		lines = append(lines, "Symbolic link")
-		if target, err := os.Readlink(filepath.Join(path, e.name)); err == nil {
-			lines = append(lines, "Target: "+strings.Map(func(r rune) rune {
-				if unicode.IsControl(r) {
-					return '�'
-				}
-				return r
-			}, target))
-		}
-	}
-	if e.err != nil {
-		return append(lines, "Error: "+e.err.Error())
-	}
-	if e.info == nil {
-		return lines
-	}
-	typeName := "Special"
-	if e.info.IsDir() {
-		typeName = "Directory"
-	} else if e.info.Mode().IsRegular() {
-		typeName = "Regular file"
-	}
-	lines = append(lines, "Type: "+typeName, "Size: "+humanSize(e.info.Size()), "Modified: "+e.info.ModTime().Format("2006-01-02 15:04"), "Permissions: "+e.info.Mode().String())
-	if !e.info.Mode().IsRegular() {
-		return lines
-	}
-	f, err := os.Open(filepath.Join(path, e.name))
-	if err != nil {
-		return append(lines, "Error: "+err.Error())
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, previewLimit+1))
-	if err != nil {
-		return append(lines, "Error: "+err.Error())
-	}
-	truncated := len(data) > previewLimit
-	if truncated {
-		data = data[:previewLimit]
-	}
-	if bytes.IndexByte(data, 0) >= 0 {
-		mime := http.DetectContentType(data)
-		return append(lines, "", "Detected content: "+mime, "(binary file or unsupported text)")
-	}
-	text := strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
-			return r
-		}
-		return '�'
-	}, string(data))
-	lines = append(lines, "")
-	lines = append(lines, strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")...)
-	if truncated {
-		lines = append(lines, "(preview truncated at 256 KiB)")
-	}
-	return lines
-}
-
 func fit(s string, width int) string {
 	if width <= 0 {
 		return ""
@@ -547,23 +495,28 @@ func (m model) View() string {
 	if m.showHelp {
 		return m.helpView()
 	}
-	if m.fullPreview {
-		return m.previewView()
-	}
 	orders := []string{"name", "size", "date"}
 	header := fit(m.current().path+"  | sort: "+orders[m.order], m.width)
-	footer := "? shortcuts  Space select  ↑↓/jk move  ←→/hl enter/back  q quit"
+	footer := "? shortcuts  Ctrl+b buffer  b add/remove  Tab focus  q quit"
+	filter := m.current().filter
+	if m.bufferFocus {
+		filter = m.bufferFilter
+	}
 	if m.editing {
-		footer = "/" + m.current().filter + "_"
+		footer = "/" + filter + "_"
 	} else if m.message != "" {
 		footer = m.message
-	} else if m.current().filter != "" {
-		footer = "Filter: " + m.current().filter + "  (Esc clears)  " + footer
+	} else if filter != "" {
+		footer = "Filter: " + filter + "  (Esc clears)  " + footer
 	}
 	if m.height == 1 {
 		return header
 	}
-	bodyHeight := max(0, m.height-2)
+	metadataHeight := 0
+	if m.height >= 3 {
+		metadataHeight = 1
+	}
+	bodyHeight := max(0, m.height-2-metadataHeight)
 	columns := append([]column(nil), m.columns...)
 	c := &columns[len(columns)-1]
 	var next column
@@ -572,19 +525,24 @@ func (m model) View() string {
 	}
 	columns = append(columns, next)
 	slots := m.slots()
+	showBuffer := m.bufferOpen && !m.zoomColumn
+	if showBuffer {
+		slots = max(1, slots-1)
+	}
 	start := m.start
 	if start < 0 {
-		start = m.autoStart()
+		start = max(0, m.focus+3-slots)
 	}
 	start = min(start, len(columns)-1)
 	count := min(slots, len(columns)-start)
-	showPreview := !m.hidePreview && start+count == len(columns) && slots > count
 	if m.zoomColumn {
 		start = m.focus
 		count = 1
-		showPreview = false
 	}
-	if showPreview {
+	if m.bufferZoom {
+		count = 0
+	}
+	if showBuffer {
 		count++
 	}
 	colWidth := max(1, m.width/count)
@@ -607,7 +565,8 @@ func (m model) View() string {
 			contentHeight = bodyHeight - 2
 		}
 		var lines []string
-		if idx < len(columns) {
+		isBuffer := showBuffer && n == count-1
+		if !isBuffer {
 			c := columns[idx]
 			offset := c.offset
 			if c.selected < offset {
@@ -629,6 +588,9 @@ func (m model) View() string {
 						status = m.statusFor(filepath.Join(c.path, e.name))
 					}
 					text = e.name
+					if m.hasBuffered(filepath.Join(c.path, e.name)) {
+						text = "★ " + text
+					}
 					if e.link {
 						text += "@"
 					}
@@ -658,7 +620,7 @@ func (m model) View() string {
 					}
 					if i == c.selected && idx < len(m.columns) {
 						style = style.Reverse(true)
-						if idx == m.focus {
+						if idx == m.focus && !m.bufferFocus {
 							style = style.Foreground(lipgloss.Color("2")).Bold(true)
 						}
 					}
@@ -669,32 +631,48 @@ func (m model) View() string {
 				lines = append(lines, text)
 			}
 		} else {
-			c := m.current()
-			p := preview(c.path, c.chosen())
-			offset := min(m.previewOffset, max(0, len(p)-1))
+			matches := m.bufferMatches()
+			offset := max(0, m.bufferSelected-contentHeight+1)
 			for row := 0; row < contentHeight; row++ {
 				text := ""
-				if offset+row < len(p) {
-					text = p[offset+row]
+				i := offset + row
+				if len(matches) == 0 && row == 0 {
+					text = "(empty)"
+					if len(m.buffer) > 0 {
+						text = "(no matches)"
+					}
+				} else if i < len(matches) {
+					text = "  " + m.bufferDisplayPath(matches[i])
+					if i == m.bufferSelected {
+						text = "> " + m.bufferDisplayPath(matches[i])
+					}
 				}
-				lines = append(lines, fit(text, contentWidth))
+				text = fit(text, contentWidth)
+				if i == m.bufferSelected && len(matches) > 0 && m.bufferFocus {
+					text = lipgloss.NewStyle().Reverse(true).Foreground(lipgloss.Color("2")).Bold(true).Render(text)
+				}
+				lines = append(lines, text)
 			}
 		}
 		if boxed {
 			color := lipgloss.Color("7")
-			if idx == m.focus {
+			if (isBuffer && m.bufferFocus) || (!isBuffer && idx == m.focus && !m.bufferFocus) {
 				color = lipgloss.Color("2")
 			}
 			border := lipgloss.NewStyle().Foreground(color)
 			leftBorder := border
-			if idx-1 == m.focus {
+			if !m.bufferFocus && idx-1 == m.focus {
 				leftBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 			}
 			rightTop, rightSide, rightBottom := "┐", "│", "┘"
 			if sharedRight {
 				rightTop, rightSide, rightBottom = "", "", ""
 			}
-			rows[0] += leftBorder.Render("┌") + border.Render(strings.Repeat("─", width-2)+rightTop)
+			top := strings.Repeat("─", width-2)
+			if isBuffer && width >= 10 {
+				top = " Buffer " + strings.Repeat("─", width-10)
+			}
+			rows[0] += leftBorder.Render("┌") + border.Render(top+rightTop)
 			for row, line := range lines {
 				rows[row+1] += leftBorder.Render("│") + line + border.Render(rightSide)
 			}
@@ -708,37 +686,18 @@ func (m model) View() string {
 			}
 		}
 	}
-	return header + "\n" + strings.Join(rows, "\n") + func() string {
-		if bodyHeight > 0 {
-			return "\n"
+	result := []string{header}
+	result = append(result, rows...)
+	if metadataHeight > 0 {
+		path := ""
+		if m.bufferFocus {
+			path = m.bufferPath()
+		} else if e := m.current().chosen(); e != nil {
+			path = filepath.Join(m.current().path, e.name)
 		}
-		return ""
-	}() + fit(footer, m.width)
-}
-
-func (m model) previewView() string {
-	header := fit(m.selectedPath(), m.width)
-	if m.height == 1 {
-		return header
+		result = append(result, fit(metadata(path), m.width))
 	}
-	lines := preview(m.current().path, m.current().chosen())
-	height := max(0, m.height-2)
-	offset := min(m.previewOffset, max(0, len(lines)-height))
-	rows := []string{header}
-	for row := 0; row < height; row++ {
-		text := ""
-		if offset+row < len(lines) {
-			text = lines[offset+row]
-		}
-		rows = append(rows, fit(text, m.width))
-	}
-	footer := "P/Esc back  p hide preview  PgUp/PgDown scroll  ? shortcuts"
-	if m.editing {
-		footer = "/" + m.current().filter + "_"
-	} else if m.message != "" {
-		footer = m.message
-	}
-	return strings.Join(append(rows, fit(footer, m.width)), "\n")
+	return strings.Join(append(result, fit(footer, m.width)), "\n")
 }
 
 func (m model) helpView() string {
@@ -850,7 +809,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath}
+	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath, initialDir: abs}
 	if m.showGit {
 		m.refreshGit()
 	}

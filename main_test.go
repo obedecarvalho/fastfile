@@ -152,7 +152,7 @@ func TestLoadFilterSortAndLinks(t *testing.T) {
 	}
 }
 
-func TestNavigationFilterAndPreview(t *testing.T) {
+func TestNavigationFilter(t *testing.T) {
 	d := t.TempDir()
 	if err := os.Mkdir(filepath.Join(d, "child"), 0755); err != nil {
 		t.Fatal(err)
@@ -177,9 +177,6 @@ func TestNavigationFilterAndPreview(t *testing.T) {
 	if len(m.current().entries) != 1 {
 		t.Fatal("filter failed")
 	}
-	if got := strings.Join(preview(d, m.current().chosen()), "\n"); !strings.Contains(got, "hello") {
-		t.Fatal(got)
-	}
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	result := updated.(model)
 	if result.current().filter != "" {
@@ -187,157 +184,6 @@ func TestNavigationFilterAndPreview(t *testing.T) {
 	}
 	if got := m.View(); !strings.Contains(got, "file") {
 		t.Fatal("missing entry in view")
-	}
-}
-
-func TestPreviewScrollIsBounded(t *testing.T) {
-	d := t.TempDir()
-	if err := os.WriteFile(filepath.Join(d, "file"), []byte(strings.Repeat("line\n", 20)), 0644); err != nil {
-		t.Fatal(err)
-	}
-	c, err := loadColumn(d, "", false, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := model{columns: []column{c}, height: 10, width: 80, start: -1}
-	for i := 0; i < 100; i++ {
-		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
-		m = updated.(model)
-	}
-	end := m.previewOffset
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
-	m = updated.(model)
-	if m.previewOffset != end-3 {
-		t.Fatalf("scroll up: %d, expected %d", m.previewOffset, end-3)
-	}
-}
-
-func TestPreviewMetadataAndBinary(t *testing.T) {
-	d := t.TempDir()
-	data := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 2048)...)
-	if err := os.WriteFile(filepath.Join(d, "image"), data, 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("image", filepath.Join(d, "link")); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name string
-		want []string
-	}{
-		{"image", []string{"Type: Regular file", "Size: 2.0 KiB (2056 bytes)", "Detected content: image/png", "binary file"}},
-		{"link", []string{"Symbolic link", "Target: image", "image/png"}},
-	} {
-		c, err := loadColumn(d, tc.name, false, 0, tc.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := strings.Join(preview(d, c.chosen()), "\n")
-		for _, want := range tc.want {
-			if !strings.Contains(got, want) {
-				t.Errorf("%s: missing %q in %s", tc.name, want, got)
-			}
-		}
-	}
-}
-
-func TestPreviewInvalidUTF8(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		data []byte
-		want string
-	}{
-		{"invalid", []byte("hello \xffworld"), "hello �world"},
-		{"truncated", append([]byte(strings.Repeat("a", previewLimit-1)), []byte("é")...), strings.Repeat("a", previewLimit-1) + "�\n(preview truncated at 256 KiB)"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d := t.TempDir()
-			if err := os.WriteFile(filepath.Join(d, "file"), tc.data, 0644); err != nil {
-				t.Fatal(err)
-			}
-			c, err := loadColumn(d, "", false, 0, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := strings.Join(preview(d, c.chosen()), "\n")
-			if !strings.Contains(got, tc.want) {
-				t.Fatal("preview did not contain the expected replacement text")
-			}
-		})
-	}
-}
-
-func TestTogglePreview(t *testing.T) {
-	d := t.TempDir()
-	if err := os.WriteFile(filepath.Join(d, "file"), []byte("unique preview content"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	c, err := loadColumn(d, "", false, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := model{columns: []column{c}, start: -1, width: 120, height: 20}
-	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")}
-	if !strings.Contains(m.View(), "unique preview content") {
-		t.Fatal("preview should be enabled by default")
-	}
-	updated, _ := m.Update(key)
-	m = updated.(model)
-	if strings.Contains(m.View(), "unique preview content") {
-		t.Fatal("preview should be hidden")
-	}
-	updated, _ = m.Update(key)
-	m = updated.(model)
-	if !strings.Contains(m.View(), "unique preview content") {
-		t.Fatal("preview should be visible again")
-	}
-	m.editing = true
-	updated, _ = m.Update(key)
-	m = updated.(model)
-	if m.hidePreview || m.current().filter != "p" {
-		t.Fatal("p should remain usable in filters")
-	}
-}
-
-func TestFullPreview(t *testing.T) {
-	d := t.TempDir()
-	if err := os.WriteFile(filepath.Join(d, "file"), []byte("preview content"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	c, err := loadColumn(d, "", false, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := model{columns: []column{c}, start: -1, width: 40, height: 12, hidePreview: true}
-	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("P")}
-	updated, _ := m.Update(key)
-	m = updated.(model)
-	if !m.fullPreview || m.hidePreview || !strings.Contains(m.View(), "preview content") || strings.Contains(m.View(), "┌") {
-		t.Fatal("P should display only the expanded preview")
-	}
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
-	m = updated.(model)
-	if cmd != nil || !m.fullPreview {
-		t.Fatal("q should not quit while the expanded preview is open")
-	}
-	updated, _ = m.Update(key)
-	m = updated.(model)
-	if m.fullPreview || !strings.Contains(m.View(), "┌") {
-		t.Fatal("P should restore the normal layout")
-	}
-	updated, _ = m.Update(key)
-	m = updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	m = updated.(model)
-	if m.fullPreview {
-		t.Fatal("escape should close the expanded preview")
-	}
-	updated, _ = m.Update(key)
-	m = updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
-	m = updated.(model)
-	if m.fullPreview || !m.hidePreview {
-		t.Fatal("p should hide the expanded preview")
 	}
 }
 
@@ -367,7 +213,7 @@ func TestZoomColumn(t *testing.T) {
 	}
 	updated, _ = m.Update(key)
 	m = updated.(model)
-	if m.zoomColumn || !strings.Contains(m.View(), "unique preview content") {
+	if m.zoomColumn || strings.Contains(m.View(), "unique preview content") {
 		t.Fatal("z should restore the normal layout")
 	}
 	m.editing = true

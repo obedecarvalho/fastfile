@@ -1,6 +1,6 @@
-# Fastfile
+## Fastfile
 
-A Linux file browser written in Go, with Miller columns and file previews.
+A Linux file browser written in Go, with Miller columns and a session buffer.
 
 ## Installation and usage
 
@@ -45,11 +45,12 @@ Then run `fastfile` or `fastfile /home`.
 | g / G | First / last item |
 | [ / ] | Shift columns manually |
 | z | Zoom or restore the focused column |
-| Page Up / Page Down | Scroll preview by up to three lines |
-| p | Show or hide preview |
-| P / Esc | Expand or restore preview |
+| b | Add or remove the selected item from the buffer |
+| Ctrl+b | Open or close the buffer |
+| Tab | Switch focus between files and the buffer |
+| Page Up / Page Down | Navigate the buffer by pages |
 | . | Toggle hidden files |
-| / | Filter names; Enter confirms and Esc clears |
+| / | Filter names or buffer paths; Enter confirms and Esc clears |
 | s | Change sort order between name, size and date |
 | r | Refresh listing |
 | v | View file with $PAGER |
