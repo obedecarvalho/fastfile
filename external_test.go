@@ -26,14 +26,14 @@ func TestConfiguredCommand(t *testing.T) {
 	t.Setenv("PAGER", "less")
 	check := func(action string, want []string) {
 		t.Helper()
-		got, err := configuredCommand(action)
+		got, err := configuredCommand(action, "")
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: got %q, %v; want %q", action, got, err, want)
 		}
 	}
 	check("e", []string{"vim"})
 	check("v", []string{"less"})
-	if _, err := configuredCommand("d"); err == nil || !strings.Contains(err.Error(), "git_diff is not set") {
+	if _, err := configuredCommand("d", ""); err == nil || !strings.Contains(err.Error(), "git_diff is not set") {
 		t.Fatalf("expected missing diff configuration: %v", err)
 	}
 	if err := os.Mkdir(filepath.Join(home, ".config"), 0755); err != nil {
@@ -49,7 +49,7 @@ func TestConfiguredCommand(t *testing.T) {
 	if err := os.WriteFile(path, []byte("editor = \"incompleto\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configuredCommand("e"); err == nil {
+	if _, err := configuredCommand("e", ""); err == nil {
 		t.Fatal("expected invalid command error")
 	}
 }
@@ -106,7 +106,7 @@ func TestGitDiffSections(t *testing.T) {
 func TestConfiguredDiffDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	if enabled, err := configuredDiffDir(); err != nil || enabled {
+	if enabled, err := configuredDiffDir(""); err != nil || enabled {
 		t.Fatalf("default: %v, %v", enabled, err)
 	}
 	if err := os.Mkdir(filepath.Join(home, ".config"), 0755); err != nil {
@@ -121,10 +121,32 @@ func TestConfiguredDiffDir(t *testing.T) {
 		if err := os.WriteFile(path, []byte("git_diff_dir = "+tc.value+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		got, err := configuredDiffDir()
+		got, err := configuredDiffDir("")
 		if got != tc.want || (err != nil) != tc.bad {
 			t.Fatalf("%q: got %v, %v", tc.value, got, err)
 		}
+	}
+}
+
+func TestAlternativeConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "custom.conf")
+	if err := os.WriteFile(path, []byte("editor = custom-editor\ngit_diff = meld\ngit_diff_dir = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := configuredCommand("e", path)
+	if err != nil || !reflect.DeepEqual(got, []string{"custom-editor"}) {
+		t.Fatalf("editor: %v, %v", got, err)
+	}
+	got, err = configuredCommand("d", path)
+	if err != nil || !reflect.DeepEqual(got, []string{"meld"}) {
+		t.Fatalf("diff: %v, %v", got, err)
+	}
+	if enabled, err := configuredDiffDir(path); err != nil || !enabled {
+		t.Fatalf("directory diff: %v, %v", enabled, err)
+	}
+	if _, err := configuredCommand("e", path+".missing"); err == nil {
+		t.Fatal("missing explicit config must report an error")
 	}
 }
 

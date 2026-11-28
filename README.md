@@ -63,6 +63,8 @@ Then run `fastfile` or `fastfile /home`.
 In the shortcuts list, use ↑/↓, k/j or Page Up/Page Down to scroll.
 
 Configure the editor, pager and Git diff tool in `$HOME/.config/fastfile.conf`; see [configuration details](DOCS.md#external-program-configuration).
+Use `--config /path/to/fastfile.conf` to select a different configuration file.
+Run `fastfile --example-config` to print a sample configuration; redirect it to a file to use it as a starting point.
 
 ## Documentation
 

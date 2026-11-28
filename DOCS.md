@@ -34,6 +34,17 @@ The `[I]` marker identifies files and directories ignored by Git, distinguishing
 
 Create `$HOME/.config/fastfile.conf` to define the commands used by the `e`, `v` and `d` shortcuts:
 
+To use another configuration file instead, pass `--config /path/to/fastfile.conf` (or `--config=/path/to/fastfile.conf`). Relative paths are resolved from the starting working directory. An explicitly specified file must exist and be readable; errors are shown when invoking an external tool.
+
+Print a sample containing all supported settings with `fastfile --example-config`. For example, to create an alternative configuration:
+
+```sh
+fastfile --example-config > my-fastfile.conf
+fastfile --config my-fastfile.conf
+```
+
+The sample preserves the defaults: editor and pager use environment variables, the Git difftool is not configured, and directory comparison is disabled. Uncomment and edit the settings as needed.
+
 ```ini
 # Each command may include arguments
 editor = vim

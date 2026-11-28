@@ -30,10 +30,44 @@ func TestHelp(t *testing.T) {
 		"--allow-parent  Allow navigation above the starting directory.",
 		"--reload        Refresh the listing and active Git statuses every 5 seconds.",
 		"--git           Enable Git status indicators.",
+		"--config file   Use an alternative configuration file.",
+		"--example-config  Print an example configuration and exit.",
 		"--help          Show this help and the version.",
 	} {
 		if !strings.Contains(string(output), want) {
 			t.Errorf("help missing %q: %s", want, output)
+		}
+	}
+}
+
+func TestExampleConfigOutput(t *testing.T) {
+	if os.Getenv("FASTFILE_TEST_EXAMPLE_CONFIG") == "1" {
+		os.Args = []string{"fastfile", "--example-config"}
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestExampleConfigOutput$")
+	cmd.Env = append(os.Environ(), "FASTFILE_TEST_EXAMPLE_CONFIG=1")
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The test binary adds its own PASS line after main returns.
+	text := strings.TrimSuffix(string(output), "PASS\n")
+	if text != exampleConfig {
+		t.Fatalf("unexpected output: %q", text)
+	}
+	path := filepath.Join(t.TempDir(), "example.conf")
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config, _, err := readConfig(path)
+	if err != nil || config["git_diff_dir"] != "false" {
+		t.Fatalf("invalid example configuration: %v, %v", config, err)
+	}
+	for _, key := range []string{"editor", "pager", "git_diff", "git_diff_dir"} {
+		if !strings.Contains(text, key+" =") {
+			t.Errorf("example missing %s", key)
 		}
 	}
 }
@@ -51,7 +85,7 @@ func TestInvalidArgumentShowsHelp(t *testing.T) {
 	if !ok || exitErr.ExitCode() != 2 {
 		t.Fatalf("expected exit code 2, got %v", err)
 	}
-	if len(output) != 0 || string(exitErr.Stderr) != fmt.Sprintf(usage, version) {
+	if len(output) != 0 || string(exitErr.Stderr) != "invalid argument: --invalid\n"+fmt.Sprintf(usage, version) {
 		t.Fatalf("unexpected output: stdout %q, stderr %q", output, exitErr.Stderr)
 	}
 }
@@ -341,6 +375,23 @@ func TestZoomColumn(t *testing.T) {
 	m = updated.(model)
 	if m.zoomColumn || m.current().filter != "z" {
 		t.Fatal("z should remain usable in filters")
+	}
+}
+
+func TestParseConfigOption(t *testing.T) {
+	for _, args := range [][]string{
+		{"--config", "custom.conf", "/tmp"},
+		{"/tmp", "--config=custom.conf"},
+	} {
+		opts, err := parseOptions(args)
+		if err != nil || opts.configPath != "custom.conf" || opts.path != "/tmp" {
+			t.Fatalf("%v: %+v, %v", args, opts, err)
+		}
+	}
+	for _, args := range [][]string{{"--config"}, {"--config="}, {"--config", "--git"}} {
+		if _, err := parseOptions(args); err == nil {
+			t.Fatalf("%v: expected error", args)
+		}
 	}
 }
 

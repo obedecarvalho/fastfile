@@ -52,6 +52,7 @@ type model struct {
 	helpOffset                                 int
 	selected                                   bool
 	message                                    string
+	configPath                                 string
 }
 
 var helpLines = []string{
@@ -359,7 +360,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.message = "Select a regular file"
 				break
 			}
-			return m, externalCommand(key, filepath.Join(c.path, e.name), c.path)
+			return m, externalCommand(key, filepath.Join(c.path, e.name), c.path, m.configPath)
 		case "?":
 			m.showHelp = true
 			m.helpOffset = 0
@@ -759,7 +760,7 @@ func (m model) helpView() string {
 }
 
 const usage = `fastfile %s
-Usage: fastfile [--allow-parent] [--reload] [--git] [--help] [directory]
+Usage: fastfile [--allow-parent] [--reload] [--git] [--config file] [--example-config] [--help] [directory]
 
 Argument:
   directory       Starting directory (default: current directory).
@@ -768,33 +769,78 @@ Options:
   --allow-parent  Allow navigation above the starting directory.
   --reload        Refresh the listing and active Git statuses every 5 seconds.
   --git           Enable Git status indicators.
+  --config file   Use an alternative configuration file.
+  --example-config  Print an example configuration and exit.
   --help          Show this help and the version.
 `
 
-func main() {
-	for _, arg := range os.Args[1:] {
-		if arg == "--help" {
-			fmt.Printf(usage, version)
-			return
-		}
-	}
-	path := "."
-	allowParent, reload, showGit, hasPath := false, false, false, false
-	for _, arg := range os.Args[1:] {
+const exampleConfig = `# External commands; when unset, editor and pager use $EDITOR and $PAGER.
+# editor = vim
+# pager = less
+
+# Git difftool name, configured in Git (required for the d shortcut).
+# git_diff = meld
+
+# Set to true if the Git difftool supports directory comparisons.
+git_diff_dir = false
+`
+
+type options struct {
+	path, configPath                                  string
+	allowParent, reload, showGit, help, exampleConfig bool
+}
+
+func parseOptions(args []string) (options, error) {
+	opts := options{path: "."}
+	hasPath := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		if arg == "--allow-parent" {
-			allowParent = true
+			opts.allowParent = true
 		} else if arg == "--reload" {
-			reload = true
+			opts.reload = true
 		} else if arg == "--git" {
-			showGit = true
+			opts.showGit = true
+		} else if arg == "--help" {
+			opts.help = true
+		} else if arg == "--example-config" {
+			opts.exampleConfig = true
+		} else if arg == "--config" {
+			i++
+			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
+				return opts, fmt.Errorf("--config requires a file path")
+			}
+			opts.configPath = args[i]
+		} else if strings.HasPrefix(arg, "--config=") {
+			opts.configPath = strings.TrimPrefix(arg, "--config=")
+			if opts.configPath == "" {
+				return opts, fmt.Errorf("--config requires a file path")
+			}
 		} else if !hasPath && !strings.HasPrefix(arg, "-") {
-			path, hasPath = arg, true
+			opts.path, hasPath = arg, true
 		} else {
-			fmt.Fprintf(os.Stderr, usage, version)
-			os.Exit(2)
+			return opts, fmt.Errorf("invalid argument: %s", arg)
 		}
 	}
-	abs, err := filepath.Abs(path)
+	return opts, nil
+}
+
+func main() {
+	opts, err := parseOptions(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintf(os.Stderr, usage, version)
+		os.Exit(2)
+	}
+	if opts.help {
+		fmt.Printf(usage, version)
+		return
+	}
+	if opts.exampleConfig {
+		fmt.Print(exampleConfig)
+		return
+	}
+	abs, err := filepath.Abs(opts.path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -804,7 +850,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	m := model{columns: []column{c}, start: -1, allowParent: allowParent, reload: reload, showGit: showGit}
+	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath}
 	if m.showGit {
 		m.refreshGit()
 	}

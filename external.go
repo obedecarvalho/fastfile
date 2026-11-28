@@ -16,10 +16,10 @@ import (
 
 type externalFinished struct{ err error }
 
-type externalTool struct{ action, path, dir string }
+type externalTool struct{ action, path, dir, configPath string }
 
-func externalCommand(action, path, dir string) tea.Cmd {
-	return tea.Exec(&externalTool{action: action, path: path, dir: dir}, func(err error) tea.Msg {
+func externalCommand(action, path, dir, configPath string) tea.Cmd {
+	return tea.Exec(&externalTool{action: action, path: path, dir: dir, configPath: configPath}, func(err error) tea.Msg {
 		return externalFinished{err: err}
 	})
 }
@@ -30,7 +30,7 @@ func (*externalTool) SetStdout(io.Writer) {}
 func (*externalTool) SetStderr(io.Writer) {}
 
 func (t *externalTool) Run() error {
-	args, err := configuredCommand(t.action)
+	args, err := configuredCommand(t.action, t.configPath)
 	if err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func (t *externalTool) Run() error {
 	}
 	defer tty.Close()
 	if t.action == "d" {
-		dirDiff, err := configuredDiffDir()
+		dirDiff, err := configuredDiffDir(t.configPath)
 		if err != nil {
 			return err
 		}
@@ -59,14 +59,14 @@ func (t *externalTool) Run() error {
 	return nil
 }
 
-func configuredCommand(action string) ([]string, error) {
+func configuredCommand(action, configPath string) ([]string, error) {
 	key, variable := "pager", "PAGER"
 	if action == "e" {
 		key, variable = "editor", "EDITOR"
 	} else if action == "d" {
 		key, variable = "git_diff", ""
 	}
-	config, path, err := readConfig()
+	config, path, err := readConfig(configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -90,14 +90,17 @@ func configuredCommand(action string) ([]string, error) {
 	return args, nil
 }
 
-func readConfig() (map[string]string, string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, "", fmt.Errorf("home directory unavailable: %w", err)
+func readConfig(path string) (map[string]string, string, error) {
+	explicit := path != ""
+	if !explicit {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, "", fmt.Errorf("home directory unavailable: %w", err)
+		}
+		path = filepath.Join(home, ".config", "fastfile.conf")
 	}
-	path := filepath.Join(home, ".config", "fastfile.conf")
 	file, err := os.Open(path)
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil && (explicit || !os.IsNotExist(err)) {
 		return nil, path, fmt.Errorf("configuration: %w", err)
 	}
 	values := make(map[string]string)
@@ -122,8 +125,8 @@ func readConfig() (map[string]string, string, error) {
 	return values, path, nil
 }
 
-func configuredDiffDir() (bool, error) {
-	config, _, err := readConfig()
+func configuredDiffDir(configPath string) (bool, error) {
+	config, _, err := readConfig(configPath)
 	if err != nil {
 		return false, err
 	}
