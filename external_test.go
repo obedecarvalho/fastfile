@@ -91,14 +91,102 @@ func TestGitDiffSections(t *testing.T) {
 	}
 	defer tty.Close()
 	tool := externalTool{dir: dir, path: path}
-	if err := tool.diff(tty, []string{"test"}); err != nil {
+	if err := tool.diff(tty, []string{"test"}, false); err != nil {
 		t.Fatal(err)
 	}
 	output, err := os.ReadFile(log)
 	if err != nil || string(output) != "original|staged|staged|unstaged|" {
 		t.Fatalf("comparisons: %q, %v", output, err)
 	}
-	if err := (&externalTool{dir: t.TempDir(), path: path}).diff(tty, []string{"test"}); err == nil {
+	if err := (&externalTool{dir: t.TempDir(), path: path}).diff(tty, []string{"test"}, false); err == nil {
 		t.Fatal("expected non-repository error")
+	}
+}
+
+func TestConfiguredDiffDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if enabled, err := configuredDiffDir(); err != nil || enabled {
+		t.Fatalf("default: %v, %v", enabled, err)
+	}
+	if err := os.Mkdir(filepath.Join(home, ".config"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".config", "fastfile.conf")
+	for _, tc := range []struct {
+		value string
+		want  bool
+		bad   bool
+	}{{"true", true, false}, {"false", false, false}, {"invalid", false, true}} {
+		if err := os.WriteFile(path, []byte("git_diff_dir = "+tc.value+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := configuredDiffDir()
+		if got != tc.want || (err != nil) != tc.bad {
+			t.Fatalf("%q: got %v, %v", tc.value, got, err)
+		}
+	}
+}
+
+func TestGitDiffDirectory(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s: %v", args, out, err)
+		}
+	}
+	run("init", "-q")
+	run("config", "user.email", "test@example.com")
+	run("config", "user.name", "Test")
+	folder := filepath.Join(dir, "folder")
+	if err := os.Mkdir(folder, 0755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a", "original")
+	write("b", "original")
+	run("add", ".")
+	run("commit", "-qm", "initial")
+	write("a", "staged")
+	write("b", "staged")
+	run("add", ".")
+	write("a", "unstaged")
+	write("b", "unstaged")
+	log := filepath.Join(t.TempDir(), "log")
+	t.Setenv("DIFF_TEST_LOG", log)
+	run("config", "difftool.test.cmd", `if test -d "$LOCAL" && test -d "$REMOTE"; then printf 'directory\n' >> "$DIFF_TEST_LOG"; else printf 'file\n' >> "$DIFF_TEST_LOG"; fi`)
+	tty, err := os.CreateTemp(t.TempDir(), "tty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tty.Close()
+	tool := externalTool{dir: dir, path: folder}
+	if err := tool.diff(tty, []string{"test"}, true); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.ReadFile(log)
+	if err != nil || string(output) != "directory\ndirectory\n" {
+		t.Fatalf("directory comparisons: %q, %v", output, err)
+	}
+	if err := os.WriteFile(log, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	tool.path = filepath.Join(folder, "a")
+	if err := tool.diff(tty, []string{"test"}, true); err != nil {
+		t.Fatal(err)
+	}
+	output, err = os.ReadFile(log)
+	if err != nil || string(output) != "file\nfile\n" {
+		t.Fatalf("file comparisons: %q, %v", output, err)
 	}
 }

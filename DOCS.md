@@ -22,7 +22,7 @@ Press `z` to expand the focused column across the screen. Navigation continues t
 
 External programs use the terminal and return to the interface when they finish. The `v` and `e` shortcuts use commands configured in `fastfile.conf` or, if absent, `$PAGER` and `$EDITOR`, respectively. If they are not set, a message is displayed. Viewing and editing require a regular file. The listing and any active Git indicators are refreshed on return.
 
-The `d` shortcut works even without `--git` and uses `git difftool` to open staged changes (index against HEAD) followed by unstaged changes (files against the index), including for directories. Git opens the tool for each changed file; untracked files are not compared. If there are no tracked changes, no comparison is opened. Outside a repository, a message is displayed. Comparing two arbitrary files is not available.
+The `d` shortcut works even without `--git` and uses `git difftool` to open staged changes (index against HEAD) followed by unstaged changes (files against the index), including for directories. By default, Git opens the tool for each changed file; directory-capable tools can instead compare each set of changes together using `git_diff_dir`. Untracked files are not compared. If there are no tracked changes, no comparison is opened. Outside a repository, a message is displayed. Comparing two arbitrary files is not available.
 
 The preview is enabled by default and can be shown or hidden with `p` when there is enough screen space. Use `P` to expand the preview and press `P` again or `Esc` to return to the normal layout. It shows type, human-readable size, modification time, permissions and up to 256 KiB of text. Invalid UTF-8 sequences are replaced with `�`. Symbolic links are marked with `@` and show their target; directories are marked with `/`. Files containing null bytes are treated as binary, and their detected content type is shown when possible.
 
@@ -39,11 +39,15 @@ Create `$HOME/.config/fastfile.conf` to define the commands used by the `e`, `v`
 editor = vim
 pager = bat --paging=always
 git_diff = meld
+# Enable only if the Git difftool supports comparing directories
+git_diff_dir = true
 ```
 
 Empty lines and lines beginning with `#` are ignored. Editor and pager commands accept arguments, quotes and escapes, without shell expansion or execution. Empty or missing `editor` and `pager` settings fall back to `$EDITOR` and `$PAGER`; for `git_diff`, a message is displayed if it is not configured. The file is read again each time a shortcut is invoked.
 
 For `git_diff`, specify only the name of a tool recognized or configured by Git, such as `meld` or `vimdiff` (see `git difftool --tool-help`). For custom tools, configure `difftool.<name>.cmd` in Git. Editor and pager commands receive the file path after `--`.
+
+Set `git_diff_dir = true` to use Git's `--dir-diff` when the selected item is a directory. The tool opens once for staged changes and once for unstaged changes when each exists, rather than once per file. This option defaults to `false` and does not affect comparisons of individual files.
 
 ### Environment variable examples
 

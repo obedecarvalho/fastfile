@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -39,7 +40,11 @@ func (t *externalTool) Run() error {
 	}
 	defer tty.Close()
 	if t.action == "d" {
-		return t.diff(tty, args)
+		dirDiff, err := configuredDiffDir()
+		if err != nil {
+			return err
+		}
+		return t.diff(tty, args, dirDiff)
 	}
 	args = append(args, "--", t.path)
 	cmd := exec.Command(args[0], args[1:]...)
@@ -61,36 +66,11 @@ func configuredCommand(action string) ([]string, error) {
 	} else if action == "d" {
 		key, variable = "git_diff", ""
 	}
-	home, err := os.UserHomeDir()
+	config, path, err := readConfig()
 	if err != nil {
-		return nil, fmt.Errorf("home directory unavailable: %w", err)
+		return nil, err
 	}
-	path := filepath.Join(home, ".config", "fastfile.conf")
-	file, err := os.Open(path)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("configuration: %w", err)
-	}
-	value := ""
-	if err == nil {
-		defer file.Close()
-		scanner := bufio.NewScanner(file)
-		for line := 1; scanner.Scan(); line++ {
-			text := strings.TrimSpace(scanner.Text())
-			if text == "" || strings.HasPrefix(text, "#") {
-				continue
-			}
-			name, command, ok := strings.Cut(text, "=")
-			if !ok {
-				return nil, fmt.Errorf("invalid configuration on line %d", line)
-			}
-			if strings.TrimSpace(name) == key {
-				value = strings.TrimSpace(command)
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			return nil, fmt.Errorf("configuration: %w", err)
-		}
-	}
+	value := config[key]
 	if value == "" && variable != "" {
 		value = os.Getenv(variable)
 	}
@@ -108,6 +88,54 @@ func configuredCommand(action string) ([]string, error) {
 		return nil, fmt.Errorf("git_diff must contain only the Git tool name")
 	}
 	return args, nil
+}
+
+func readConfig() (map[string]string, string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, "", fmt.Errorf("home directory unavailable: %w", err)
+	}
+	path := filepath.Join(home, ".config", "fastfile.conf")
+	file, err := os.Open(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, path, fmt.Errorf("configuration: %w", err)
+	}
+	values := make(map[string]string)
+	if err == nil {
+		defer file.Close()
+		scanner := bufio.NewScanner(file)
+		for line := 1; scanner.Scan(); line++ {
+			text := strings.TrimSpace(scanner.Text())
+			if text == "" || strings.HasPrefix(text, "#") {
+				continue
+			}
+			name, command, ok := strings.Cut(text, "=")
+			if !ok {
+				return nil, path, fmt.Errorf("invalid configuration on line %d", line)
+			}
+			values[strings.TrimSpace(name)] = strings.TrimSpace(command)
+		}
+		if err := scanner.Err(); err != nil {
+			return nil, path, fmt.Errorf("configuration: %w", err)
+		}
+	}
+	return values, path, nil
+}
+
+func configuredDiffDir() (bool, error) {
+	config, _, err := readConfig()
+	if err != nil {
+		return false, err
+	}
+	value := config["git_diff_dir"]
+	if value == "" {
+		return false, nil
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("invalid git_diff_dir value: use true or false")
+	}
+	return enabled, nil
 }
 
 // commandWords accepts quotes and escapes, but deliberately does not invoke a shell.
@@ -151,7 +179,7 @@ func commandWords(s string) ([]string, error) {
 	return words, nil
 }
 
-func (t *externalTool) diff(tty *os.File, tool []string) error {
+func (t *externalTool) diff(tty *os.File, tool []string, dirDiff bool) error {
 	root, err := exec.Command("git", "-C", t.dir, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return fmt.Errorf("Git unavailable or item outside a repository")
@@ -161,8 +189,18 @@ func (t *externalTool) diff(tty *os.File, tool []string) error {
 	if err != nil {
 		return err
 	}
+	if dirDiff {
+		info, err := os.Stat(t.path)
+		if err != nil {
+			return fmt.Errorf("selected item: %w", err)
+		}
+		dirDiff = info.IsDir()
+	}
 	for _, cached := range []bool{true, false} {
 		args := []string{"-C", repo, "--literal-pathspecs", "difftool", "--no-prompt", "--trust-exit-code", "--tool=" + tool[0]}
+		if dirDiff {
+			args = append(args, "--dir-diff")
+		}
 		if cached {
 			args = append(args, "--cached")
 		}
