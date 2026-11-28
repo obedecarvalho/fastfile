@@ -213,7 +213,7 @@ func TestZoomColumn(t *testing.T) {
 	}
 	updated, _ = m.Update(key)
 	m = updated.(model)
-	if m.zoomColumn || strings.Contains(m.View(), "unique preview content") {
+	if m.zoomColumn || !strings.Contains(m.View(), "unique preview content") {
 		t.Fatal("z should restore the normal layout")
 	}
 	m.editing = true

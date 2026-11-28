@@ -520,8 +520,21 @@ func (m model) View() string {
 	columns := append([]column(nil), m.columns...)
 	c := &columns[len(columns)-1]
 	var next column
-	if e := c.chosen(); e != nil && e.err == nil && e.info != nil && e.info.IsDir() {
-		next, _ = loadColumn(filepath.Join(c.path, e.name), "", m.hidden, m.order, "")
+	var preview []string
+	var previewTruncated bool
+	if e := c.chosen(); e != nil {
+		path := filepath.Join(c.path, e.name)
+		if e.err != nil || e.info == nil {
+			preview = []string{"(unable to read file)"}
+		} else if e.info.IsDir() {
+			var err error
+			next, err = loadColumn(path, "", m.hidden, m.order, "")
+			if err != nil {
+				preview = []string{"(unable to read directory)"}
+			} else if len(next.entries) == 0 {
+				preview = []string{"(empty)"}
+			}
+		}
 	}
 	columns = append(columns, next)
 	slots := m.slots()
@@ -566,7 +579,12 @@ func (m model) View() string {
 		}
 		var lines []string
 		isBuffer := showBuffer && n == count-1
-		if !isBuffer {
+		if !isBuffer && idx == len(m.columns) && preview == nil && c.chosen() != nil && c.chosen().err == nil && c.chosen().info != nil && !c.chosen().info.IsDir() {
+			preview, previewTruncated = filePreview(filepath.Join(c.path, c.chosen().name), c.chosen().info)
+		}
+		if !isBuffer && idx == len(m.columns) && preview != nil {
+			lines = previewLines(preview, previewTruncated, contentHeight, contentWidth)
+		} else if !isBuffer {
 			c := columns[idx]
 			offset := c.offset
 			if c.selected < offset {
