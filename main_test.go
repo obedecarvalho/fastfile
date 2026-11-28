@@ -307,6 +307,43 @@ func TestFullPreview(t *testing.T) {
 	}
 }
 
+func TestZoomColumn(t *testing.T) {
+	d := t.TempDir()
+	if err := os.Mkdir(filepath.Join(d, "child"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "child", "inside"), []byte("unique preview content"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadColumn(d, "", false, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := model{columns: []column{c}, start: -1, width: 120, height: 12}
+	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("z")}
+	updated, _ := m.Update(key)
+	m = updated.(model)
+	if !m.zoomColumn || strings.Contains(m.View(), "inside") || strings.Count(strings.Split(m.View(), "\n")[1], "┌") != 1 {
+		t.Fatal("zoom should show only the focused column")
+	}
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m = updated.(model)
+	if !strings.Contains(m.View(), "inside") || strings.Contains(m.View(), "unique preview content") {
+		t.Fatal("zoom should follow navigation without showing the preview")
+	}
+	updated, _ = m.Update(key)
+	m = updated.(model)
+	if m.zoomColumn || !strings.Contains(m.View(), "unique preview content") {
+		t.Fatal("z should restore the normal layout")
+	}
+	m.editing = true
+	updated, _ = m.Update(key)
+	m = updated.(model)
+	if m.zoomColumn || m.current().filter != "z" {
+		t.Fatal("z should remain usable in filters")
+	}
+}
+
 func TestLookaheadAndPreservedColumns(t *testing.T) {
 	d := t.TempDir()
 	if err := os.Mkdir(filepath.Join(d, "child"), 0755); err != nil {

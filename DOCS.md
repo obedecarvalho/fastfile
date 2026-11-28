@@ -18,6 +18,8 @@ Git indicators are disabled by default. Use `--git` to enable them at startup or
 
 See the [shortcuts in the README](README.md#controls).
 
+Press `z` to expand the focused column across the screen. Navigation continues to work in this mode; press `z` again to restore the column layout.
+
 External programs use the terminal and return to the interface when they finish. The `v` and `e` shortcuts use commands configured in `fastfile.conf` or, if absent, `$PAGER` and `$EDITOR`, respectively. If they are not set, a message is displayed. Viewing and editing require a regular file. The listing and any active Git indicators are refreshed on return.
 
 The `d` shortcut works even without `--git` and uses `git difftool` to open staged changes (index against HEAD) followed by unstaged changes (files against the index), including for directories. Git opens the tool for each changed file; untracked files are not compared. If there are no tracked changes, no comparison is opened. Outside a repository, a message is displayed. Comparing two arbitrary files is not available.

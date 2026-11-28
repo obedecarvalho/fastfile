@@ -44,6 +44,7 @@ Then run `fastfile` or `fastfile /home`.
 | ←, h or Backspace | Go to parent directory |
 | g / G | First / last item |
 | [ / ] | Shift columns manually |
+| z | Zoom or restore the focused column |
 | Page Up / Page Down | Scroll preview by up to three lines |
 | p | Show or hide preview |
 | P / Esc | Expand or restore preview |

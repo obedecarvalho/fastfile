@@ -48,6 +48,7 @@ type model struct {
 	showHelp                                   bool
 	hidePreview                                bool
 	fullPreview                                bool
+	zoomColumn                                 bool
 	helpOffset                                 int
 	selected                                   bool
 	message                                    string
@@ -59,6 +60,7 @@ var helpLines = []string{
 	"←, h, Backspace   Go to parent directory",
 	"g / G         First / last item",
 	"[ / ]         Shift columns",
+	"z             Zoom / restore focused column",
 	"Page Up / Page Down   Scroll preview",
 	"p             Show / hide preview",
 	"P / Esc       Expand / restore preview",
@@ -424,6 +426,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.fullPreview {
 				m.hidePreview = false
 			}
+		case "z":
+			m.fullPreview = false
+			m.zoomColumn = !m.zoomColumn
 		case "[":
 			if m.start < 0 {
 				m.start = m.autoStart()
@@ -573,6 +578,11 @@ func (m model) View() string {
 	start = min(start, len(columns)-1)
 	count := min(slots, len(columns)-start)
 	showPreview := !m.hidePreview && start+count == len(columns) && slots > count
+	if m.zoomColumn {
+		start = m.focus
+		count = 1
+		showPreview = false
+	}
 	if showPreview {
 		count++
 	}
