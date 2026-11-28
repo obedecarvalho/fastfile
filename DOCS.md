@@ -47,7 +47,7 @@ fastfile --example-config > my-fastfile.conf
 fastfile --config my-fastfile.conf
 ```
 
-The sample preserves the defaults: editor and pager use environment variables, the Git difftool is not configured, and directory comparison is disabled. Uncomment and edit the settings as needed.
+The sample preserves the defaults: editor and pager use environment variables, the Git difftool is not configured, and directory comparison and compact directories are disabled. Uncomment and edit the settings as needed.
 
 ```ini
 # Each command may include arguments
@@ -56,6 +56,8 @@ pager = bat --paging=always
 git_diff = meld
 # Enable only if the Git difftool supports comparing directories
 git_diff_dir = true
+# Group chains of directories with a single visible directory child
+compact_directories = true
 ```
 
 Empty lines and lines beginning with `#` are ignored. Editor and pager commands accept arguments, quotes and escapes, without shell expansion or execution. Empty or missing `editor` and `pager` settings fall back to `$EDITOR` and `$PAGER`; for `git_diff`, a message is displayed if it is not configured. The file is read again each time a shortcut is invoked.
@@ -63,6 +65,8 @@ Empty lines and lines beginning with `#` are ignored. Editor and pager commands 
 For `git_diff`, specify only the name of a tool recognized or configured by Git, such as `meld` or `vimdiff` (see `git difftool --tool-help`). For custom tools, configure `difftool.<name>.cmd` in Git. Editor and pager commands receive the file path after `--`.
 
 Set `git_diff_dir = true` to use Git's `--dir-diff` when the selected item is a directory. The tool opens once for staged changes and once for unstaged changes when each exists, rather than once per file. This option defaults to `false` and does not affect comparisons of individual files.
+
+Set `compact_directories = true` to show chains such as `src/main/app/` as a single item when each directory has exactly one visible child and that child is a directory. The initial directory's listing is never compacted; grouping applies below it. The selected path and navigation point to the last directory in the chain. Hidden entries count only when hidden files are shown. Symbolic links are not grouped. This option defaults to `false` and is read at startup.
 
 ### Environment variable examples
 

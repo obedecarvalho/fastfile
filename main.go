@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,7 @@ type model struct {
 	reload                              bool
 	showGit                             bool
 	hidden                              bool
+	compactDirs                         bool
 	order, width, height, start         int
 	editing                             bool
 	showHelp                            bool
@@ -79,6 +81,10 @@ var helpLines = []string{
 }
 
 func loadColumn(path, filter string, hidden bool, order int, selected string) (column, error) {
+	return loadColumnCompact(path, filter, hidden, order, selected, false)
+}
+
+func loadColumnCompact(path, filter string, hidden bool, order int, selected string, compact bool) (column, error) {
 	items, err := os.ReadDir(path)
 	if err != nil {
 		return column{}, err
@@ -89,13 +95,16 @@ func loadColumn(path, filter string, hidden bool, order int, selected string) (c
 		if !hidden && strings.HasPrefix(name, ".") {
 			continue
 		}
-		if !strings.Contains(strings.ToLower(name), strings.ToLower(filter)) {
-			continue
-		}
 		link := item.Type()&os.ModeSymlink != 0
 		info, err := os.Stat(filepath.Join(path, name))
 		if err != nil {
 			info, _ = item.Info()
+		}
+		if compact && err == nil && info.IsDir() && !link {
+			name, info = compactDirectory(path, name, info, hidden)
+		}
+		if !strings.Contains(strings.ToLower(name), strings.ToLower(filter)) {
+			continue
 		}
 		c.entries = append(c.entries, entry{name, info, link, err})
 	}
@@ -124,7 +133,35 @@ func loadColumn(path, filter string, hidden bool, order int, selected string) (c
 	return c, nil
 }
 
+func compactDirectory(parent, name string, info os.FileInfo, hidden bool) (string, os.FileInfo) {
+	for {
+		items, err := os.ReadDir(filepath.Join(parent, name))
+		if err != nil {
+			break
+		}
+		var visible []os.DirEntry
+		for _, item := range items {
+			if hidden || !strings.HasPrefix(item.Name(), ".") {
+				visible = append(visible, item)
+			}
+		}
+		if len(visible) != 1 || !visible[0].IsDir() || visible[0].Type()&os.ModeSymlink != 0 {
+			break
+		}
+		next := filepath.Join(name, visible[0].Name())
+		nextInfo, err := os.Stat(filepath.Join(parent, next))
+		if err != nil {
+			break
+		}
+		name, info = next, nextInfo
+	}
+	return name, info
+}
+
 func (m *model) current() *column { return &m.columns[m.focus] }
+func (m model) compactAt(path string) bool {
+	return m.compactDirs && filepath.Clean(path) != filepath.Clean(m.initialDir)
+}
 func (m *model) selectedPath() string {
 	c := m.current()
 	if e := c.chosen(); e != nil {
@@ -145,7 +182,7 @@ func (m *model) refresh() {
 		if e := old.chosen(); e != nil {
 			name = e.name
 		}
-		c, err := loadColumn(old.path, old.filter, m.hidden, m.order, name)
+		c, err := loadColumnCompact(old.path, old.filter, m.hidden, m.order, name, m.compactAt(old.path))
 		if err != nil {
 			m.message = err.Error()
 			continue
@@ -167,7 +204,7 @@ func (m *model) refilter(filter string) {
 	if e := c.chosen(); e != nil {
 		name = e.name
 	}
-	next, err := loadColumn(c.path, filter, m.hidden, m.order, name)
+	next, err := loadColumnCompact(c.path, filter, m.hidden, m.order, name, m.compactAt(c.path))
 	if err != nil {
 		m.message = err.Error()
 		return
@@ -201,7 +238,7 @@ func (m *model) follow() {
 		m.start = -1
 		return
 	}
-	next, err := loadColumn(path, "", m.hidden, m.order, "")
+	next, err := loadColumnCompact(path, "", m.hidden, m.order, "", m.compactAt(path))
 	if err != nil {
 		m.message = err.Error()
 		return
@@ -232,7 +269,7 @@ func (m *model) back() {
 	if parent == c.path {
 		return
 	}
-	next, err := loadColumn(parent, "", m.hidden, m.order, filepath.Base(c.path))
+	next, err := loadColumnCompact(parent, "", m.hidden, m.order, filepath.Base(c.path), m.compactAt(parent))
 	if err != nil {
 		m.message = err.Error()
 		return
@@ -528,7 +565,7 @@ func (m model) View() string {
 			preview = []string{"(unable to read file)"}
 		} else if e.info.IsDir() {
 			var err error
-			next, err = loadColumn(path, "", m.hidden, m.order, "")
+			next, err = loadColumnCompact(path, "", m.hidden, m.order, "", m.compactAt(path))
 			if err != nil {
 				preview = []string{"(unable to read directory)"}
 			} else if len(next.entries) == 0 {
@@ -760,6 +797,9 @@ const exampleConfig = `# External commands; when unset, editor and pager use $ED
 
 # Set to true if the Git difftool supports directory comparisons.
 git_diff_dir = false
+
+# Group single-child directory chains.
+compact_directories = false
 `
 
 type options struct {
@@ -822,12 +862,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	compact := false
+	if config, _, configErr := readConfig(opts.configPath); configErr == nil && config["compact_directories"] != "" {
+		compact, err = strconv.ParseBool(config["compact_directories"])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "invalid compact_directories value: use true or false")
+			os.Exit(1)
+		}
+	}
 	c, err := loadColumn(abs, "", false, 0, "")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath, initialDir: abs}
+	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath, initialDir: abs, compactDirs: compact}
 	if m.showGit {
 		m.refreshGit()
 	}
