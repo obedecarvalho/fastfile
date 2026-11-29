@@ -5,10 +5,26 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+func parseSidebarWidth(value string) (int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "auto" {
+		return 0, nil
+	}
+	if !strings.HasSuffix(value, "%") {
+		return 0, fmt.Errorf("invalid sidebar_width: use auto or a percentage from 1%% to 99%%")
+	}
+	n, err := strconv.Atoi(strings.TrimSuffix(value, "%"))
+	if err != nil || n < 1 || n > 99 {
+		return 0, fmt.Errorf("invalid sidebar_width: use auto or a percentage from 1%% to 99%%")
+	}
+	return n, nil
+}
 
 // sidebarView describes the interchangeable contents of the shared side column.
 // Layout, focus and zoom belong to the column; each view owns its list state.
@@ -69,6 +85,9 @@ func (gitView) lines(m model) []string {
 		if err != nil {
 			relative = path
 		}
+		if m.hasBuffered(path) {
+			relative = "★ " + relative
+		}
 		lines = append(lines, "["+m.gitViewStatuses[path].marker()+"] "+relative)
 	}
 	return lines
@@ -92,6 +111,8 @@ func (gitView) key(m *model, key string) (bool, tea.Cmd) {
 		m.editing = true
 	case "esc":
 		(gitView{}).setFilter(m, "")
+	case "b":
+		m.toggleBufferPath((gitView{}).path(*m))
 	case "r":
 		m.refresh()
 		if m.showGit {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/mattn/go-runewidth"
 )
 
 func TestGitSideView(t *testing.T) {
@@ -57,13 +58,24 @@ func TestGitSideView(t *testing.T) {
 		t.Fatal("Git view should replace buffer independently of Git indicators")
 	}
 	view := m.View()
-	for _, want := range []string{" Git ", "[M] modified", "[?] new", "[M] removed"} {
+	for _, want := range []string{" Git ", "[M] modified", "[?] ★ new", "[M] removed"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
 		}
 	}
 	if _, ignored := m.gitViewStatuses[filepath.Join(dir, "file.ignored")]; ignored || len(m.gitViewStatuses) != 3 {
 		t.Fatalf("unexpected statuses: %v", m.gitViewStatuses)
+	}
+	if !strings.Contains(view, "◇") || !strings.Contains(view, "★ new") {
+		t.Fatal("Git view should identify its source column and buffered items")
+	}
+	press(runeKey("b"))
+	if !m.hasBuffered(filepath.Join(dir, "modified")) || !strings.Contains(m.View(), "★ modified") {
+		t.Fatal("b should add the selected Git item to the buffer")
+	}
+	press(runeKey("b"))
+	if m.hasBuffered(filepath.Join(dir, "modified")) {
+		t.Fatal("b should remove the selected Git item from the buffer")
 	}
 	press(runeKey("/"))
 	press(runeKey("removed"))
@@ -84,6 +96,37 @@ func TestGitSideView(t *testing.T) {
 	press(tea.KeyMsg{Type: tea.KeyCtrlB})
 	if m.sideGit || len(m.buffer) != 1 || !strings.Contains(m.View(), " Buffer ") {
 		t.Fatal("switching back must preserve buffer")
+	}
+}
+
+func TestSidebarWidth(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  int
+		valid bool
+	}{
+		{"", 0, true}, {"auto", 0, true}, {"1%", 1, true},
+		{"35%", 35, true}, {"99%", 99, true}, {"0%", 0, false},
+		{"100%", 0, false}, {"35", 0, false}, {"abc%", 0, false},
+	} {
+		got, err := parseSidebarWidth(tc.input)
+		if (err == nil) != tc.valid || got != tc.want {
+			t.Errorf("parseSidebarWidth(%q) = %d, %v", tc.input, got, err)
+		}
+	}
+	dir := t.TempDir()
+	c, err := loadColumn(dir, "", false, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, percent := range []int{1, 30, 50, 99} {
+		m := model{columns: []column{c}, width: 101, height: 10, start: -1, sidebarWidthPercent: percent}
+		m.toggleSideView(false)
+		for _, line := range strings.Split(m.View(), "\n") {
+			if width := runewidth.StringWidth(line); width != m.width {
+				t.Fatalf("width %d%%: line width %d, want %d: %q", percent, width, m.width, line)
+			}
+		}
 	}
 }
 

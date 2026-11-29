@@ -32,6 +32,8 @@ Press `z` while the buffer is focused to zoom it; press `z` again to restore the
 
 Press `Ctrl+t` to open the Git status view in the same side column; `Ctrl+b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and lists changed and untracked files (not ignored files), with paths relative to the repository root and status markers. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
 
+While the Git view is focused, the directory column supplying its repository is marked with `◇` and a cyan border. Press `b` on a Git item to add it to or remove it from the buffer; `★` marks buffered items.
+
 In Git repositories, `[A]` indicates a newly staged file, `[S]` indicates other staged changes, `[M]` indicates unstaged changes and `[?]` indicates untracked files. Markers can be combined, such as `[AM]`; directories aggregate the statuses of items they contain. Colors also indicate status, but the focused item retains its selection highlight. Press `r` to refresh statuses. Outside a repository or without Git installed, browsing works without Git indicators. Deleted files do not appear in the listing, but their existing directories receive the corresponding indicator.
 
 The `[I]` marker identifies files and directories ignored by Git, distinguishing them from new (`[?]`) and modified (`[M]`) files. Items inside an ignored directory also receive `[I]`; this status is not aggregated to ancestor directories.
@@ -60,6 +62,8 @@ git_diff = meld
 git_diff_dir = true
 # Group chains of directories with a single visible directory child
 compact_directories = true
+# Side column width: auto or a percentage of the terminal width
+sidebar_width = 35%
 ```
 
 Empty lines and lines beginning with `#` are ignored. Editor and pager commands accept arguments, quotes and escapes, without shell expansion or execution. Empty or missing `editor` and `pager` settings fall back to `$EDITOR` and `$PAGER`; for `git_diff`, a message is displayed if it is not configured. The file is read again each time a shortcut is invoked.
@@ -69,6 +73,8 @@ For `git_diff`, specify only the name of a tool recognized or configured by Git,
 Set `git_diff_dir = true` to use Git's `--dir-diff` when the selected item is a directory. The tool opens once for staged changes and once for unstaged changes when each exists, rather than once per file. This option defaults to `false` and does not affect comparisons of individual files.
 
 Set `compact_directories = true` to show chains such as `src/main/app/` as a single item when each directory has exactly one visible child and that child is a directory. The initial directory's listing is never compacted; grouping applies below it. The selected path and navigation point to the last directory in the chain. Hidden entries count only when hidden files are shown. Symbolic links are not grouped. This option defaults to `false` and is read at startup.
+
+Set `sidebar_width` to `auto` (the default) or a whole percentage from `1%` to `99%`. The percentage applies to the terminal width for both Buffer and Git views and is read at startup. Zoom still uses the full terminal width; available space may constrain the configured width.
 
 ### Environment variable examples
 

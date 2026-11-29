@@ -60,6 +60,7 @@ type model struct {
 	gitViewError                        string
 	gitViewSelected                     int
 	gitViewStatuses                     map[string]gitStatus
+	sidebarWidthPercent                 int
 }
 
 var helpLines = []string{
@@ -613,14 +614,29 @@ func (m model) View() string {
 		count++
 	}
 	colWidth := max(1, m.width/count)
+	sideWidth := 0
+	if showBuffer && !m.bufferZoom && count > 1 && m.sidebarWidthPercent > 0 {
+		sideWidth = max(1, min(m.width-(count-1), m.width*m.sidebarWidthPercent/100))
+		colWidth = max(1, (m.width-sideWidth)/(count-1))
+	}
 	rows := make([]string, bodyHeight)
-	for n := 0; n < count; n++ {
-		idx := start + n
+	widthAt := func(n int) int {
 		width := colWidth
-		if n == count-1 {
+		if sideWidth > 0 && n < count-1 {
+			if n < (m.width-sideWidth)%(count-1) {
+				width++
+			}
+		} else if sideWidth > 0 {
+			width = sideWidth
+		} else if n == count-1 {
 			width = m.width - colWidth*(count-1)
 		}
-		sharedRight := n < count-1 && width >= 3 && colWidth >= 3 && bodyHeight >= 3
+		return width
+	}
+	for n := 0; n < count; n++ {
+		idx := start + n
+		width := widthAt(n)
+		sharedRight := n < count-1 && width >= 3 && widthAt(n+1) >= 3 && bodyHeight >= 3
 		if sharedRight {
 			width++
 		}
@@ -736,17 +752,25 @@ func (m model) View() string {
 			color := lipgloss.Color("7")
 			if (isBuffer && m.bufferFocus) || (!isBuffer && idx == m.focus && !m.bufferFocus) {
 				color = lipgloss.Color("2")
+			} else if !isBuffer && idx == m.focus && m.bufferFocus && m.sideGit {
+				// Keep the directory which supplies the Git repository visible.
+				color = lipgloss.Color("6")
 			}
 			border := lipgloss.NewStyle().Foreground(color)
 			leftBorder := border
 			if !m.bufferFocus && idx-1 == m.focus {
 				leftBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+			} else if m.bufferFocus && m.sideGit && idx-1 == m.focus {
+				leftBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 			}
 			rightTop, rightSide, rightBottom := "┐", "│", "┘"
 			if sharedRight {
 				rightTop, rightSide, rightBottom = "", "", ""
 			}
 			top := strings.Repeat("─", width-2)
+			if !isBuffer && idx == m.focus && m.bufferFocus && m.sideGit && width >= 5 {
+				top = " ◇ " + strings.Repeat("─", width-5)
+			}
 			if isBuffer && width >= len(m.sideView().title())+4 {
 				title := " " + m.sideView().title() + " "
 				top = title + strings.Repeat("─", width-2-len(title))
@@ -760,9 +784,7 @@ func (m model) View() string {
 		}
 		for row := range rows {
 			rows[row] += lines[row]
-			if width > 1 {
-				rows[row] += "│"
-			}
+			rows[row] += "│"
 		}
 	}
 	result := []string{header}
@@ -824,6 +846,9 @@ git_diff_dir = false
 
 # Group single-child directory chains.
 compact_directories = false
+
+# Side column width: auto or a percentage from 1% to 99%.
+sidebar_width = auto
 `
 
 type options struct {
@@ -887,10 +912,18 @@ func main() {
 		os.Exit(1)
 	}
 	compact := false
-	if config, _, configErr := readConfig(opts.configPath); configErr == nil && config["compact_directories"] != "" {
-		compact, err = strconv.ParseBool(config["compact_directories"])
+	sidebarWidth := 0
+	if config, _, configErr := readConfig(opts.configPath); configErr == nil {
+		if config["compact_directories"] != "" {
+			compact, err = strconv.ParseBool(config["compact_directories"])
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "invalid compact_directories value: use true or false")
+				os.Exit(1)
+			}
+		}
+		sidebarWidth, err = parseSidebarWidth(config["sidebar_width"])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "invalid compact_directories value: use true or false")
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 	}
@@ -899,7 +932,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath, initialDir: abs, compactDirs: compact}
+	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath, initialDir: abs, compactDirs: compact, sidebarWidthPercent: sidebarWidth}
 	if m.showGit {
 		m.refreshGit()
 	}
