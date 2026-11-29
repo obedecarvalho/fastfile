@@ -968,7 +968,8 @@ func main() {
 	}
 	compact := false
 	sidebarWidth := 0
-	if config, _, configErr := readConfig(opts.configPath); configErr == nil {
+	configPath := selectConfigPath(abs, opts.configPath)
+	if config, _, configErr := readConfig(configPath); configErr == nil {
 		if config["compact_directories"] != "" {
 			compact, err = strconv.ParseBool(config["compact_directories"])
 			if err != nil {
@@ -987,7 +988,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: opts.configPath, initialDir: abs, compactDirs: compact, sidebarWidthPercent: sidebarWidth}
+	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: configPath, initialDir: abs, compactDirs: compact, sidebarWidthPercent: sidebarWidth}
 	if m.showGit {
 		m.refreshGit()
 	}

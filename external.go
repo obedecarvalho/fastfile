@@ -18,6 +18,19 @@ type externalFinished struct{ err error }
 
 type externalTool struct{ action, path, dir, configPath string }
 
+// An explicit configuration wins; otherwise use the starting directory's
+// configuration when present, falling back to the user's default.
+func selectConfigPath(startDir, explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	local := filepath.Join(startDir, ".fastfile.conf")
+	if _, err := os.Lstat(local); !os.IsNotExist(err) {
+		return local
+	}
+	return ""
+}
+
 func externalCommand(action, path, dir, configPath string) tea.Cmd {
 	return tea.Exec(&externalTool{action: action, path: path, dir: dir, configPath: configPath}, func(err error) tea.Msg {
 		return externalFinished{err: err}

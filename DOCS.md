@@ -44,6 +44,8 @@ The `[I]` marker identifies files and directories ignored by Git, distinguishing
 
 Create `$HOME/.config/fastfile.conf` to define the commands used by the `e`, `v` and `d` shortcuts:
 
+If the starting directory contains `.fastfile.conf`, Fastfile uses that file instead of the global configuration for all settings. The files are not merged. The chosen file remains in use when navigating to other directories.
+
 To use another configuration file instead, pass `--config /path/to/fastfile.conf` (or `--config=/path/to/fastfile.conf`). Relative paths are resolved from the starting working directory. An explicitly specified file must exist and be readable; errors are shown when invoking an external tool.
 
 Print a sample containing all supported settings with `fastfile --example-config`. For example, to create an alternative configuration:
