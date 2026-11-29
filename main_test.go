@@ -313,7 +313,7 @@ func TestSelectedPath(t *testing.T) {
 	}
 }
 
-func TestSpaceSelectsAndQuitDoesNot(t *testing.T) {
+func TestCtrlSpaceSelectsAndQuitDoesNot(t *testing.T) {
 	d := t.TempDir()
 	if err := os.WriteFile(filepath.Join(d, "file"), nil, 0644); err != nil {
 		t.Fatal(err)
@@ -323,10 +323,10 @@ func TestSpaceSelectsAndQuitDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := model{columns: []column{c}}
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlAt})
 	selected := updated.(model)
 	if !selected.selected || cmd == nil || selected.selectedPath() != filepath.Join(d, "file") {
-		t.Fatal("space should select the focused path and quit")
+		t.Fatal("ctrl+space should select the focused path and quit")
 	}
 	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
 	if updated.(model).selected || cmd == nil {
@@ -337,6 +337,50 @@ func TestSpaceSelectsAndQuitDoesNot(t *testing.T) {
 	filtered := updated.(model)
 	if filtered.selected || cmd != nil || filtered.current().filter != " " {
 		t.Fatal("space should be usable in a filter")
+	}
+}
+
+func TestSpaceShortcutPrefix(t *testing.T) {
+	c, err := loadColumn(t.TempDir(), "", false, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := model{columns: []column{c}, width: 100}
+	press := func(key tea.KeyMsg) tea.Cmd {
+		updated, cmd := m.Update(key)
+		m = updated.(model)
+		return cmd
+	}
+	space := tea.KeyMsg{Type: tea.KeySpace}
+	key := func(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+	if cmd := press(space); cmd != nil || m.selected {
+		t.Fatal("space should only start a shortcut")
+	}
+	press(key("b"))
+	if !m.bufferOpen || !m.bufferFocus {
+		t.Fatal("space b should open and focus the buffer")
+	}
+	press(space)
+	press(key("f"))
+	if m.bufferFocus || !m.bufferOpen {
+		t.Fatal("space f should focus files without closing the buffer")
+	}
+	press(space)
+	press(key("f"))
+	if m.bufferFocus {
+		t.Fatal("space f must not focus the side column")
+	}
+	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeyCtrlT})
+	press(tea.KeyMsg{Type: tea.KeyTab})
+	if !m.bufferOpen || m.bufferFocus || m.sideGit {
+		t.Fatal("old shortcuts should not change the side column")
+	}
+	press(space)
+	press(key("x"))
+	press(key("b"))
+	if !m.bufferOpen {
+		t.Fatal("unknown space shortcut should clear the prefix")
 	}
 }
 

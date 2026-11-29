@@ -47,6 +47,7 @@ type model struct {
 	zoomColumn                          bool
 	helpOffset                          int
 	selected                            bool
+	spacePrefix                         bool
 	message                             string
 	configPath                          string
 	initialDir                          string
@@ -71,9 +72,9 @@ var helpLines = []string{
 	"[ / ]         Shift columns",
 	"z             Zoom / restore focused column",
 	"b             Add / remove item from buffer",
-	"Ctrl+b        Open / close buffer",
-	"Ctrl+t        Open / close Git view",
-	"Tab           Switch focus to / from side column",
+	"Space b       Open / close buffer",
+	"Space g       Open / close Git view",
+	"Space f       Focus files",
 	"Page Up / Page Down   Move through side column",
 	".             Toggle hidden files",
 	"/             Filter names",
@@ -81,9 +82,10 @@ var helpLines = []string{
 	"s             Change sort order",
 	"r             Refresh listing and Git status",
 	"v / e / d     View / edit / Git diff",
+	"y             Copy item path to clipboard",
 	"Ctrl+g        Toggle Git indicators",
 	"?             Open / close shortcuts",
-	"Space         Select and exit",
+	"Ctrl+Space    Select and exit",
 	"q / Ctrl+c    Exit",
 }
 
@@ -307,6 +309,12 @@ func (m model) Init() tea.Cmd {
 }
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case clipboardFinished:
+		if msg.err != nil {
+			m.message = "Clipboard: " + msg.err.Error()
+		} else {
+			m.message = "Path copied to clipboard"
+		}
 	case externalFinished:
 		m.refresh()
 		if m.showGit {
@@ -388,19 +396,41 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.message = ""
-		if key == "ctrl+b" {
-			m.toggleSideView(false)
-			return m, nil
-		}
-		if key == "ctrl+t" {
-			m.toggleSideView(true)
-			return m, nil
-		}
-		if key == "tab" {
-			if m.bufferOpen && !m.bufferZoom && !m.zoomColumn {
-				m.bufferFocus = !m.bufferFocus
+		if m.spacePrefix {
+			m.spacePrefix = false
+			switch key {
+			case "b":
+				m.toggleSideView(false)
+			case "g":
+				m.toggleSideView(true)
+			case "f":
+				if !m.bufferZoom {
+					m.bufferFocus = false
+				}
 			}
 			return m, nil
+		}
+		if key == " " {
+			m.spacePrefix = true
+			return m, nil
+		}
+		if key == "y" {
+			var path string
+			if m.bufferFocus {
+				path = m.sideView().path(m)
+			} else if e := m.current().chosen(); e != nil {
+				path = filepath.Join(m.current().path, e.name)
+			}
+			if path == "" {
+				m.message = "No item selected"
+				return m, nil
+			}
+			path, err := filepath.Abs(path)
+			if err != nil {
+				m.message = "Clipboard: " + err.Error()
+				return m, nil
+			}
+			return m, copyPathCommand(path)
 		}
 		if key == "z" && m.bufferFocus {
 			if !m.bufferZoom {
@@ -448,7 +478,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "?":
 			m.showHelp = true
 			m.helpOffset = 0
-		case " ":
+		case "ctrl+@":
 			m.selected = true
 			return m, tea.Quit
 		case "q":
@@ -552,7 +582,7 @@ func (m model) View() string {
 	}
 	orders := []string{"name", "size", "date"}
 	header := fit(m.current().path+"  | sort: "+orders[m.order], m.width)
-	footer := "? shortcuts  Ctrl+b buffer  Ctrl+t git  Tab focus  q quit"
+	footer := "? shortcuts  Space b buffer  Space g git  Space f files  q quit"
 	filter := m.current().filter
 	if m.bufferFocus {
 		filter = m.sideView().filter(m)

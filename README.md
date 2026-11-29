@@ -46,9 +46,9 @@ Then run `fastfile` or `fastfile /home`.
 | [ / ] | Shift columns manually |
 | z | Zoom or restore the focused column |
 | b | Add or remove the selected item from the buffer (also in Git view) |
-| Ctrl+b | Open or close the buffer |
-| Ctrl+t | Open or close the Git status view |
-| Tab | Switch focus between files and the side column |
+| Space b | Open or close the buffer |
+| Space g | Open or close the Git status view |
+| Space f | Focus the files column |
 | Page Up / Page Down | Navigate the side column by pages |
 | . | Toggle hidden files |
 | / | Filter names or side-column paths; Enter confirms and Esc clears |
@@ -57,12 +57,15 @@ Then run `fastfile` or `fastfile /home`.
 | v | View file with $PAGER |
 | e | Edit file with $EDITOR |
 | d | Show Git differences for the selected item |
+| y | Copy the selected item's absolute path to the clipboard |
 | Ctrl+g | Toggle Git indicators |
 | ? | Open or close shortcuts; Esc also closes them |
-| Space | Select the focused item and exit |
+| Ctrl+Space | Select the focused item and exit |
 | q or Ctrl+C | Exit |
 
 In the shortcuts list, use ↑/↓, k/j or Page Up/Page Down to scroll.
+
+Copying requires `wl-copy`, `xclip`, `xsel`, or `pbcopy` to be available.
 
 Configure the editor, pager and Git diff tool in `$HOME/.config/fastfile.conf`; see [configuration details](DOCS.md#external-program-configuration).
 Use `--config /path/to/fastfile.conf` to select a different configuration file.

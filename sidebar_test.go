@@ -52,8 +52,10 @@ func TestGitSideView(t *testing.T) {
 		return cmd
 	}
 	runeKey := func(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
-	press(tea.KeyMsg{Type: tea.KeyCtrlT})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("g")})
 	if !m.sideGit || !m.bufferOpen || !m.bufferFocus || m.showGit {
 		t.Fatal("Git view should replace buffer independently of Git indicators")
 	}
@@ -93,7 +95,8 @@ func TestGitSideView(t *testing.T) {
 	if len(m.gitViewStatuses) != 4 {
 		t.Fatal("refresh should update Git view while focused")
 	}
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if m.sideGit || len(m.buffer) != 1 || !strings.Contains(m.View(), " Buffer ") {
 		t.Fatal("switching back must preserve buffer")
 	}
@@ -149,7 +152,9 @@ func TestGitSideViewRepositoryChange(t *testing.T) {
 	m := model{columns: []column{one, two}, focus: 1, width: 100, height: 10}
 	m.toggleSideView(true)
 	(gitView{}).setFilter(&m, "two")
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m = updated.(model)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
 	m = updated.(model)
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyLeft})
 	m = updated.(model)

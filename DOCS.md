@@ -10,7 +10,9 @@ With no argument, Fastfile opens the current directory. Browsing does not change
 
 By default, you cannot navigate above the starting directory. Use `./fastfile --allow-parent /home` to allow navigation to parent directories. This is a navigation restriction, not a security barrier against symbolic links.
 
-Press `Space` to exit and write the absolute path of the focused item to standard output. If no item is selected, the current directory path is written instead. Exiting with `q` or `Ctrl+C` writes no path.
+Press `Ctrl+Space` to exit and write the absolute path of the focused item to standard output. If no item is selected, the current directory path is written instead. Exiting with `q` or `Ctrl+C` writes no path.
+
+Press `y` to copy the selected item's absolute path to the clipboard without exiting. This also works in the buffer and Git views. It requires `wl-copy`, `xclip`, `xsel`, or `pbcopy`.
 
 Use `--reload` to automatically refresh the listing and, when enabled, Git statuses every 5 seconds, for example `./fastfile --reload /home`.
 
@@ -26,11 +28,11 @@ The `d` shortcut works even without `--git` and uses `git difftool` to open stag
 
 The metadata bar above the shortcuts shows the selected item's size, modification time and permissions. For files containing null bytes within the first 256 KiB, it also shows the detected content type when available. It follows the focused panel. Symbolic links are marked with `@` and directories with `/`.
 
-Press `b` to add or remove the selected file, directory or symbolic link from the session buffer; buffered items are marked with `★`. The buffer is discarded on exit. Press `Ctrl+b` to open or close its column and `Tab` to switch focus. Paths are listed in insertion order relative to the starting directory, but identified by absolute path without resolving symbolic links. With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Down, `/` to filter the displayed paths, `b` to remove an item, and `v`, `e` or `d` to act on it. Enter and Space do not navigate or select buffer items. Missing items remain in the buffer until removed.
+Press `b` to add or remove the selected file, directory or symbolic link from the session buffer; buffered items are marked with `★`. The buffer is discarded on exit. Press `Space b` to open or close its column and `Space f` to return focus to files. Paths are listed in insertion order relative to the starting directory, but identified by absolute path without resolving symbolic links. With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Down, `/` to filter the displayed paths, `b` to remove an item, and `v`, `e` or `d` to act on it. Enter and Ctrl+Space do not navigate or select buffer items. Missing items remain in the buffer until removed.
 
-Press `z` while the buffer is focused to zoom it; press `z` again to restore the layout. In manual buffer zoom, `Tab` and `Ctrl+b` do nothing. If the terminal is too narrow, the buffer opens in automatic zoom: `Ctrl+b` closes it, and `z` restores the layout once the terminal is wide enough.
+Press `z` while the buffer is focused to zoom it; press `z` again to restore the layout. In manual buffer zoom, `Space f` and `Space b` do nothing. If the terminal is too narrow, the buffer opens in automatic zoom: `Space b` closes it, and `z` restores the layout once the terminal is wide enough.
 
-Press `Ctrl+t` to open the Git status view in the same side column; `Ctrl+b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and lists changed and untracked files (not ignored files), with paths relative to the repository root and status markers. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
+Press `Space g` to open the Git status view in the same side column; `Space b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and lists changed and untracked files (not ignored files), with paths relative to the repository root and status markers. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
 
 While the Git view is focused, the directory column supplying its repository is marked with `◇` and a cyan border. Press `b` on a Git item to add it to or remove it from the buffer; `★` marks buffered items.
 

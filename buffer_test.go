@@ -34,7 +34,8 @@ func TestBufferNavigationAndFilter(t *testing.T) {
 	if len(m.buffer) != 2 || !strings.Contains(m.View(), "★") {
 		t.Fatal("items should be added and marked")
 	}
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if !m.bufferOpen || !m.bufferFocus || !strings.Contains(m.View(), "Buffer") || m.bufferPath() != filepath.Join(dir, "alpha") {
 		t.Fatal("buffer should be visible and focused")
 	}
@@ -76,11 +77,13 @@ func TestBufferNavigationAndFilter(t *testing.T) {
 	if !strings.Contains(m.message, "inaccessible") || len(m.buffer) != 1 {
 		t.Fatal("missing item should remain in buffer and report an error")
 	}
-	press(tea.KeyMsg{Type: tea.KeyTab})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
 	if m.bufferFocus {
 		t.Fatal("tab should return focus to files")
 	}
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if m.bufferOpen {
 		t.Fatal("ctrl+b should close buffer")
 	}
@@ -114,29 +117,36 @@ func TestBufferZoomAndResize(t *testing.T) {
 		updated, _ := m.Update(key)
 		m = updated.(model)
 	}
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if !m.bufferZoom || !m.bufferAutoZoom || m.zoomColumn {
 		t.Fatal("narrow buffer should open in automatic zoom")
 	}
-	press(tea.KeyMsg{Type: tea.KeyTab})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
 	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("z")})
 	if !m.bufferFocus || !m.bufferZoom {
 		t.Fatal("narrow zoom must retain focus")
 	}
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if m.bufferOpen || !m.zoomColumn {
 		t.Fatal("closing automatic zoom should restore previous file zoom")
 	}
 	m.width = 100
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("z")})
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
-	press(tea.KeyMsg{Type: tea.KeyTab})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
 	if !m.bufferZoom || !m.bufferOpen || !m.bufferFocus {
 		t.Fatal("manual zoom should ignore ctrl+b and tab")
 	}
 	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("z")})
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if m.bufferOpen || !m.zoomColumn {
 		t.Fatal("closing buffer should restore previous file zoom")
 	}
