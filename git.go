@@ -2,10 +2,57 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
 )
+
+func gitRoot(dir string) (string, error) {
+	cmd := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if strings.Contains(stderr.String(), "not a git repository") {
+			return "", nil
+		}
+		return "", fmt.Errorf("Git: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// gitFileStatuses returns only porcelain entries, unlike gitStatuses, which
+// also aggregates statuses for ancestor directories.
+func gitFileStatuses(root string) (map[string]gitStatus, error) {
+	cmd := exec.Command("git", "-C", root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("Git status: %w", err)
+	}
+	statuses := make(map[string]gitStatus)
+	records := bytes.Split(output, []byte{0})
+	for i := 0; i < len(records); i++ {
+		record := records[i]
+		if len(record) < 4 || record[2] != ' ' {
+			continue
+		}
+		x, y := record[0], record[1]
+		status := gitStatus{}
+		if x == '?' && y == '?' {
+			status.untracked = true
+		} else {
+			status.added = x == 'A'
+			status.staged = x != ' ' && x != '?' && x != 'A'
+			status.modified = y != ' ' && y != '?'
+		}
+		statuses[filepath.Join(root, string(record[3:]))] = status
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
+			i++
+		}
+	}
+	return statuses, nil
+}
 
 type gitStatus struct {
 	added, staged, modified, untracked, ignored bool

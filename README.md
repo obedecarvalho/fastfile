@@ -47,10 +47,11 @@ Then run `fastfile` or `fastfile /home`.
 | z | Zoom or restore the focused column |
 | b | Add or remove the selected item from the buffer |
 | Ctrl+b | Open or close the buffer |
-| Tab | Switch focus between files and the buffer |
-| Page Up / Page Down | Navigate the buffer by pages |
+| Ctrl+t | Open or close the Git status view |
+| Tab | Switch focus between files and the side column |
+| Page Up / Page Down | Navigate the side column by pages |
 | . | Toggle hidden files |
-| / | Filter names or buffer paths; Enter confirms and Esc clears |
+| / | Filter names or side-column paths; Enter confirms and Esc clears |
 | s | Change sort order between name, size and date |
 | r | Refresh listing |
 | v | View file with $PAGER |

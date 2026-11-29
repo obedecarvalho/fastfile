@@ -1,0 +1,139 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func TestGitSideView(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "user.email", "test@example.com")
+	git("config", "user.name", "Test")
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".gitignore", "*.ignored\n")
+	write("removed", "old")
+	write("modified", "old")
+	git("add", ".")
+	git("commit", "-qm", "initial")
+	write("modified", "new")
+	write("new", "new")
+	write("file.ignored", "ignored")
+	if err := os.Remove(filepath.Join(dir, "removed")); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadColumn(dir, "", false, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := model{columns: []column{c}, initialDir: dir, width: 120, height: 12, start: -1, buffer: []string{filepath.Join(dir, "new")}}
+	press := func(key tea.KeyMsg) tea.Cmd {
+		t.Helper()
+		updated, cmd := m.Update(key)
+		m = updated.(model)
+		return cmd
+	}
+	runeKey := func(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if !m.sideGit || !m.bufferOpen || !m.bufferFocus || m.showGit {
+		t.Fatal("Git view should replace buffer independently of Git indicators")
+	}
+	view := m.View()
+	for _, want := range []string{" Git ", "[M] modified", "[?] new", "[M] removed"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view missing %q:\n%s", want, view)
+		}
+	}
+	if _, ignored := m.gitViewStatuses[filepath.Join(dir, "file.ignored")]; ignored || len(m.gitViewStatuses) != 3 {
+		t.Fatalf("unexpected statuses: %v", m.gitViewStatuses)
+	}
+	press(runeKey("/"))
+	press(runeKey("removed"))
+	press(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd := press(runeKey("d")); cmd == nil {
+		t.Fatal("diff should be available for deleted files")
+	}
+	press(runeKey("v"))
+	if !strings.Contains(m.message, "inaccessible") {
+		t.Fatal("viewing a deleted file should report an error")
+	}
+	press(tea.KeyMsg{Type: tea.KeyEsc})
+	write("another", "new")
+	press(runeKey("r"))
+	if len(m.gitViewStatuses) != 4 {
+		t.Fatal("refresh should update Git view while focused")
+	}
+	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	if m.sideGit || len(m.buffer) != 1 || !strings.Contains(m.View(), " Buffer ") {
+		t.Fatal("switching back must preserve buffer")
+	}
+}
+
+func TestGitSideViewRepositoryChange(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"one", "two"} {
+		path := filepath.Join(dir, name)
+		if err := os.Mkdir(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", path, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v: %s", err, out)
+		}
+		if err := os.WriteFile(filepath.Join(path, name), nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, _ := loadColumn(filepath.Join(dir, "one"), "", false, 0, "")
+	two, _ := loadColumn(filepath.Join(dir, "two"), "", false, 0, "")
+	m := model{columns: []column{one, two}, focus: 1, width: 100, height: 10}
+	m.toggleSideView(true)
+	(gitView{}).setFilter(&m, "two")
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m = updated.(model)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	m = updated.(model)
+	if m.gitViewRoot != one.path || m.gitViewFilter != "" || len(m.gitViewStatuses) != 1 {
+		t.Fatalf("repository change should update and clear filter: root=%s filter=%q", m.gitViewRoot, m.gitViewFilter)
+	}
+	m.columns = []column{{path: dir}}
+	m.focus = 0
+	m.refreshGitView(false)
+	if m.gitViewError != "Not a Git repository" {
+		t.Fatalf("unexpected error: %q", m.gitViewError)
+	}
+}
+
+func TestGitSideViewErrorsAndCleanRepository(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	m := model{columns: []column{{path: dir}}, width: 100, height: 10}
+	m.toggleSideView(true)
+	if !strings.Contains(m.View(), "(no changes)") {
+		t.Fatal("clean repository should be identified")
+	}
+	t.Setenv("PATH", t.TempDir())
+	m.refreshGitView(true)
+	if m.gitViewError == "" || strings.Contains(m.View(), "(no changes)") {
+		t.Fatal("Git errors should not look like clean status")
+	}
+}

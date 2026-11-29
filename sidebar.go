@@ -1,0 +1,197 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+// sidebarView describes the interchangeable contents of the shared side column.
+// Layout, focus and zoom belong to the column; each view owns its list state.
+type sidebarView interface {
+	title() string
+	filter(model) string
+	setFilter(*model, string)
+	path(model) string
+	lines(model) []string
+	selected(model) int
+	key(*model, string) (bool, tea.Cmd)
+}
+
+type bufferView struct{}
+
+func (bufferView) title() string                          { return "Buffer" }
+func (bufferView) filter(m model) string                  { return m.bufferFilter }
+func (bufferView) setFilter(m *model, s string)           { m.setBufferFilter(s) }
+func (bufferView) path(m model) string                    { return m.bufferPath() }
+func (bufferView) selected(m model) int                   { return m.bufferSelected }
+func (bufferView) key(m *model, s string) (bool, tea.Cmd) { return m.bufferKey(s) }
+func (bufferView) lines(m model) []string {
+	matches := m.bufferMatches()
+	lines := make([]string, 0, len(matches))
+	for _, path := range matches {
+		lines = append(lines, m.bufferDisplayPath(path))
+	}
+	return lines
+}
+
+type gitView struct{}
+
+func (gitView) title() string         { return "Git" }
+func (gitView) filter(m model) string { return m.gitViewFilter }
+func (gitView) selected(m model) int  { return m.gitViewSelected }
+func (gitView) path(m model) string {
+	matches := m.gitViewMatches()
+	if m.gitViewSelected >= 0 && m.gitViewSelected < len(matches) {
+		return matches[m.gitViewSelected]
+	}
+	return ""
+}
+func (gitView) setFilter(m *model, filter string) {
+	selected := (gitView{}).path(*m)
+	m.gitViewFilter = filter
+	m.gitViewSelected = 0
+	for i, path := range m.gitViewMatches() {
+		if path == selected {
+			m.gitViewSelected = i
+			break
+		}
+	}
+}
+func (gitView) lines(m model) []string {
+	var lines []string
+	for _, path := range m.gitViewMatches() {
+		relative, err := filepath.Rel(m.gitViewRoot, path)
+		if err != nil {
+			relative = path
+		}
+		lines = append(lines, "["+m.gitViewStatuses[path].marker()+"] "+relative)
+	}
+	return lines
+}
+func (gitView) key(m *model, key string) (bool, tea.Cmd) {
+	last := max(0, len(m.gitViewMatches())-1)
+	switch key {
+	case "up", "k":
+		m.gitViewSelected = max(0, m.gitViewSelected-1)
+	case "down", "j":
+		m.gitViewSelected = min(last, m.gitViewSelected+1)
+	case "g":
+		m.gitViewSelected = 0
+	case "G":
+		m.gitViewSelected = last
+	case "pgup":
+		m.gitViewSelected = max(0, m.gitViewSelected-max(1, m.height-5))
+	case "pgdown":
+		m.gitViewSelected = min(last, m.gitViewSelected+max(1, m.height-5))
+	case "/":
+		m.editing = true
+	case "esc":
+		(gitView{}).setFilter(m, "")
+	case "r":
+		m.refresh()
+		if m.showGit {
+			m.refreshGit()
+		}
+		m.refreshGitView(true)
+	case "v", "e", "d":
+		path := (gitView{}).path(*m)
+		if path == "" {
+			m.message = "No item selected"
+			return true, nil
+		}
+		if key != "d" {
+			info, err := os.Stat(path)
+			if err != nil {
+				m.message = fmt.Sprintf("Item is inaccessible: %v", err)
+				return true, nil
+			}
+			if !info.Mode().IsRegular() {
+				m.message = "Select a regular file"
+				return true, nil
+			}
+		}
+		return true, externalCommand(key, path, m.gitViewRoot, m.configPath)
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+func (m model) sideView() sidebarView {
+	if m.sideGit {
+		return gitView{}
+	}
+	return bufferView{}
+}
+
+func (m model) gitViewMatches() []string {
+	var paths []string
+	for path := range m.gitViewStatuses {
+		relative, err := filepath.Rel(m.gitViewRoot, path)
+		if err != nil {
+			relative = path
+		}
+		if strings.Contains(strings.ToLower(relative), strings.ToLower(m.gitViewFilter)) {
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// refreshGitView follows the focused directory, retaining selection on refresh.
+func (m *model) refreshGitView(force bool) {
+	if !m.bufferOpen || !m.sideGit || len(m.columns) == 0 {
+		return
+	}
+	root, err := gitRoot(m.current().path)
+	if err == nil && root == m.gitViewRoot && !force && m.gitViewError == "" {
+		return
+	}
+	selected := (gitView{}).path(*m)
+	if root != m.gitViewRoot {
+		m.gitViewFilter = ""
+		selected = ""
+	}
+	m.gitViewRoot = root
+	m.gitViewStatuses = nil
+	m.gitViewError = ""
+	if err != nil {
+		m.gitViewError = err.Error()
+	} else if root == "" {
+		m.gitViewError = "Not a Git repository"
+	} else {
+		m.gitViewStatuses, err = gitFileStatuses(root)
+		if err != nil {
+			m.gitViewError = err.Error()
+		}
+	}
+	m.gitViewSelected = 0
+	for i, path := range m.gitViewMatches() {
+		if path == selected {
+			m.gitViewSelected = i
+			break
+		}
+	}
+}
+
+func (m *model) toggleSideView(git bool) {
+	if m.bufferOpen && m.sideGit != git {
+		m.sideGit = git
+		m.bufferFocus = true
+		if git {
+			m.refreshGitView(true)
+		}
+		return
+	}
+	m.sideGit = git
+	m.toggleBuffer()
+	if git && m.bufferOpen {
+		m.refreshGitView(true)
+	}
+}

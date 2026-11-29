@@ -55,6 +55,11 @@ type model struct {
 	bufferSelected                      int
 	bufferOpen, bufferFocus, bufferZoom bool
 	bufferAutoZoom, savedColumnZoom     bool
+	sideGit                             bool
+	gitViewRoot, gitViewFilter          string
+	gitViewError                        string
+	gitViewSelected                     int
+	gitViewStatuses                     map[string]gitStatus
 }
 
 var helpLines = []string{
@@ -66,8 +71,9 @@ var helpLines = []string{
 	"z             Zoom / restore focused column",
 	"b             Add / remove item from buffer",
 	"Ctrl+b        Open / close buffer",
-	"Tab           Switch focus to / from buffer",
-	"Page Up / Page Down   Move through buffer",
+	"Ctrl+t        Open / close Git view",
+	"Tab           Switch focus to / from side column",
+	"Page Up / Page Down   Move through side column",
 	".             Toggle hidden files",
 	"/             Filter names",
 	"Enter / Esc   Confirm / clear filter",
@@ -305,6 +311,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.showGit {
 			m.refreshGit()
 		}
+		m.refreshGitView(true)
 		if msg.err != nil {
 			m.message = msg.err.Error()
 		}
@@ -314,6 +321,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.showGit {
 				m.refreshGit()
 			}
+			m.refreshGitView(true)
 			return m, reloadTick()
 		}
 	case tea.WindowSizeMsg:
@@ -351,11 +359,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.editing {
 			filter := m.current().filter
 			if m.bufferFocus {
-				filter = m.bufferFilter
+				filter = m.sideView().filter(m)
 			}
 			setFilter := func(value string) {
 				if m.bufferFocus {
-					m.setBufferFilter(value)
+					m.sideView().setFilter(&m, value)
 				} else {
 					m.refilter(value)
 				}
@@ -380,7 +388,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.message = ""
 		if key == "ctrl+b" {
-			m.toggleBuffer()
+			m.toggleSideView(false)
+			return m, nil
+		}
+		if key == "ctrl+t" {
+			m.toggleSideView(true)
 			return m, nil
 		}
 		if key == "tab" {
@@ -399,7 +411,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.bufferFocus {
-			if handled, cmd := m.bufferKey(key); handled {
+			if handled, cmd := m.sideView().key(&m, key); handled {
 				return m, cmd
 			}
 			if key != "?" && key != "q" {
@@ -407,6 +419,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		c := m.current()
+		oldDirectory := c.path
 		oldSelection := ""
 		if e := c.chosen(); e != nil {
 			oldSelection = e.name
@@ -472,6 +485,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.showGit {
 				m.refreshGit()
 			}
+			m.refreshGitView(true)
 		case "/":
 			m.editing = true
 		case "esc":
@@ -497,6 +511,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if oldSelection != newSelection {
 				m.columns = m.columns[:m.focus+1]
 			}
+		}
+		if m.current().path != oldDirectory {
+			m.refreshGitView(false)
 		}
 	}
 	return m, nil
@@ -534,10 +551,10 @@ func (m model) View() string {
 	}
 	orders := []string{"name", "size", "date"}
 	header := fit(m.current().path+"  | sort: "+orders[m.order], m.width)
-	footer := "? shortcuts  Ctrl+b buffer  b add/remove  Tab focus  q quit"
+	footer := "? shortcuts  Ctrl+b buffer  Ctrl+t git  Tab focus  q quit"
 	filter := m.current().filter
 	if m.bufferFocus {
-		filter = m.bufferFilter
+		filter = m.sideView().filter(m)
 	}
 	if m.editing {
 		footer = "/" + filter + "_"
@@ -686,24 +703,30 @@ func (m model) View() string {
 				lines = append(lines, text)
 			}
 		} else {
-			matches := m.bufferMatches()
-			offset := max(0, m.bufferSelected-contentHeight+1)
+			view := m.sideView()
+			linesForView := view.lines(m)
+			selected := view.selected(m)
+			offset := max(0, selected-contentHeight+1)
 			for row := 0; row < contentHeight; row++ {
 				text := ""
 				i := offset + row
-				if len(matches) == 0 && row == 0 {
+				if len(linesForView) == 0 && row == 0 {
 					text = "(empty)"
-					if len(m.buffer) > 0 {
+					if m.sideGit && m.gitViewError != "" {
+						text = "(" + m.gitViewError + ")"
+					} else if m.sideGit && len(m.gitViewStatuses) == 0 {
+						text = "(no changes)"
+					} else if (m.sideGit && len(m.gitViewStatuses) > 0) || (!m.sideGit && len(m.buffer) > 0) {
 						text = "(no matches)"
 					}
-				} else if i < len(matches) {
-					text = "  " + m.bufferDisplayPath(matches[i])
-					if i == m.bufferSelected {
-						text = "> " + m.bufferDisplayPath(matches[i])
+				} else if i < len(linesForView) {
+					text = "  " + linesForView[i]
+					if i == selected {
+						text = "> " + linesForView[i]
 					}
 				}
 				text = fit(text, contentWidth)
-				if i == m.bufferSelected && len(matches) > 0 && m.bufferFocus {
+				if i == selected && len(linesForView) > 0 && m.bufferFocus {
 					text = lipgloss.NewStyle().Reverse(true).Foreground(lipgloss.Color("2")).Bold(true).Render(text)
 				}
 				lines = append(lines, text)
@@ -724,8 +747,9 @@ func (m model) View() string {
 				rightTop, rightSide, rightBottom = "", "", ""
 			}
 			top := strings.Repeat("─", width-2)
-			if isBuffer && width >= 10 {
-				top = " Buffer " + strings.Repeat("─", width-10)
+			if isBuffer && width >= len(m.sideView().title())+4 {
+				title := " " + m.sideView().title() + " "
+				top = title + strings.Repeat("─", width-2-len(title))
 			}
 			rows[0] += leftBorder.Render("┌") + border.Render(top+rightTop)
 			for row, line := range lines {
@@ -746,7 +770,7 @@ func (m model) View() string {
 	if metadataHeight > 0 {
 		path := ""
 		if m.bufferFocus {
-			path = m.bufferPath()
+			path = m.sideView().path(m)
 		} else if e := m.current().chosen(); e != nil {
 			path = filepath.Join(m.current().path, e.name)
 		}
