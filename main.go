@@ -48,6 +48,8 @@ type model struct {
 	helpOffset                          int
 	selected                            bool
 	spacePrefix                         bool
+	yankPath                            string
+	yankSequence                        int
 	message                             string
 	configPath                          string
 	initialDir                          string
@@ -82,7 +84,7 @@ var helpLines = []string{
 	"s             Change sort order",
 	"r             Refresh listing and Git status",
 	"v / e / d     View / edit / Git diff",
-	"y             Copy item path to clipboard",
+	"y / yy        Copy item name / absolute path",
 	"Ctrl+g        Toggle Git indicators",
 	"?             Open / close shortcuts",
 	"Ctrl+Space    Select and exit",
@@ -296,6 +298,7 @@ func (m *model) back() {
 }
 
 type reloadMsg time.Time
+type yankTimeoutMsg int
 
 func reloadTick() tea.Cmd {
 	return tea.Tick(5*time.Second, func(t time.Time) tea.Msg { return reloadMsg(t) })
@@ -309,11 +312,17 @@ func (m model) Init() tea.Cmd {
 }
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case yankTimeoutMsg:
+		if int(msg) == m.yankSequence && m.yankPath != "" {
+			path := m.yankPath
+			m.yankPath = ""
+			return m, copyPathCommand(filepath.Base(path))
+		}
 	case clipboardFinished:
 		if msg.err != nil {
 			m.message = "Clipboard: " + msg.err.Error()
 		} else {
-			m.message = "Path copied to clipboard"
+			m.message = "Copied to clipboard"
 		}
 	case externalFinished:
 		m.refresh()
@@ -340,6 +349,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyMsg:
 		key := msg.String()
+		if m.yankPath != "" && key != "y" {
+			path := m.yankPath
+			m.yankPath = ""
+			updated, cmd := m.Update(msg)
+			return updated, tea.Batch(copyPathCommand(filepath.Base(path)), cmd)
+		}
 		if key == "ctrl+c" {
 			return m, tea.Quit
 		}
@@ -415,6 +430,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if key == "y" {
+			if m.yankPath != "" {
+				path := m.yankPath
+				m.yankPath = ""
+				return m, copyPathCommand(path)
+			}
 			var path string
 			if m.bufferFocus {
 				path = m.sideView().path(m)
@@ -430,7 +450,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.message = "Clipboard: " + err.Error()
 				return m, nil
 			}
-			return m, copyPathCommand(path)
+			m.yankPath = path
+			m.yankSequence++
+			sequence := m.yankSequence
+			return m, tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg {
+				return yankTimeoutMsg(sequence)
+			})
 		}
 		if key == "z" && m.bufferFocus {
 			if !m.bufferZoom {

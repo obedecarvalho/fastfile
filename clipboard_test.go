@@ -32,14 +32,25 @@ func TestCopySelectedPath(t *testing.T) {
 		{columns: []column{c}, bufferFocus: true, buffer: []string{path}},
 		{columns: []column{c}, bufferFocus: true, sideGit: true, gitViewRoot: dir, gitViewStatuses: map[string]gitStatus{path: {}}},
 	} {
-		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+		y := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")}
+		updated, cmd := m.Update(y)
 		if cmd == nil {
-			t.Fatal("y should copy the selected path")
+			t.Fatal("y should start the shortcut timer")
 		}
+		pending := updated.(model)
+		_, cmd = pending.Update(yankTimeoutMsg(pending.yankSequence))
 		if result := cmd().(clipboardFinished); result.err != nil {
 			t.Fatal(result.err)
 		}
 		data, err := os.ReadFile(clipboard)
+		if err != nil || string(data) != filepath.Base(path) {
+			t.Fatalf("clipboard = %q, error = %v", data, err)
+		}
+		_, cmd = pending.Update(y)
+		if result := cmd().(clipboardFinished); result.err != nil {
+			t.Fatal(result.err)
+		}
+		data, err = os.ReadFile(clipboard)
 		if err != nil || string(data) != path {
 			t.Fatalf("clipboard = %q, error = %v", data, err)
 		}

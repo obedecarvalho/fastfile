@@ -57,7 +57,7 @@ Then run `fastfile` or `fastfile /home`.
 | v | View file with $PAGER |
 | e | Edit file with $EDITOR |
 | d | Show Git differences for the selected item |
-| y | Copy the selected item's absolute path to the clipboard |
+| y / yy | Copy the selected item's name / absolute path to the clipboard |
 | Ctrl+g | Toggle Git indicators |
 | ? | Open or close shortcuts; Esc also closes them |
 | Ctrl+Space | Select the focused item and exit |

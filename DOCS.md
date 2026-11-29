@@ -12,7 +12,7 @@ By default, you cannot navigate above the starting directory. Use `./fastfile --
 
 Press `Ctrl+Space` to exit and write the absolute path of the focused item to standard output. If no item is selected, the current directory path is written instead. Exiting with `q` or `Ctrl+C` writes no path.
 
-Press `y` to copy the selected item's absolute path to the clipboard without exiting. This also works in the buffer and Git views. It requires `wl-copy`, `xclip`, `xsel`, or `pbcopy`.
+Press `y` to copy the selected item's name, or `yy` in quick succession to copy its absolute path, without exiting. This also works in the buffer and Git views. It requires `wl-copy`, `xclip`, `xsel`, or `pbcopy`.
 
 Use `--reload` to automatically refresh the listing and, when enabled, Git statuses every 5 seconds, for example `./fastfile --reload /home`.
 
