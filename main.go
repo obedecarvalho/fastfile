@@ -66,6 +66,11 @@ type model struct {
 	bufferOpen, bufferFocus, bufferZoom bool
 	bufferAutoZoom, savedColumnZoom     bool
 	sideGit                             bool
+	sideWorktrees                       bool
+	worktreeRoot, worktreeFilter        string
+	worktreeError                       string
+	worktreeSelected                    int
+	worktrees                           []worktree
 	gitViewRoot, gitViewFilter          string
 	gitViewBranch                       string
 	gitViewError                        string
@@ -85,6 +90,7 @@ var helpLines = []string{
 	"b / b0-b9     Remove / copy item in buffer sidebar",
 	"Space b       Open / close buffer",
 	"Space g       Open / close Git view",
+	"Space w       Open / close worktrees",
 	"Space f       Focus files",
 	"Page Up / Page Down   Move through side column",
 	".             Toggle hidden files",
@@ -358,6 +364,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshGit()
 		}
 		m.refreshGitView(true)
+		m.refreshWorktrees(true)
 		if msg.err != nil {
 			m.message = msg.err.Error()
 		}
@@ -368,6 +375,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.refreshGit()
 			}
 			m.refreshGitView(true)
+			m.refreshWorktrees(true)
 			return m, m.reloadTick()
 		}
 	case tea.WindowSizeMsg:
@@ -456,6 +464,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.toggleSideView(false)
 			case "g":
 				m.toggleSideView(true)
+			case "w":
+				m.toggleWorktrees()
 			case "f":
 				if !m.bufferZoom {
 					m.bufferFocus = false
@@ -580,6 +590,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.refreshGit()
 			}
 			m.refreshGitView(true)
+			m.refreshWorktrees(true)
 		case "/":
 			m.editing = true
 		case "esc":
@@ -608,6 +619,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.current().path != oldDirectory {
 			m.refreshGitView(false)
+			m.refreshWorktrees(false)
 		}
 	}
 	return m, nil
@@ -651,7 +663,7 @@ func (m model) View() string {
 	}
 	orders := []string{"name", "size", "date"}
 	header := fit(m.current().path+"  | sort: "+orders[m.order], m.width)
-	footer := "? shortcuts  Space b buffer  Space g git  Space f files  q quit"
+	footer := "? shortcuts  Space b buffer  Space g git  Space w worktrees  Space f files  q quit"
 	filter := m.current().filter
 	if m.bufferFocus {
 		filter = m.sideView().filter(m)
@@ -844,7 +856,11 @@ func (m model) View() string {
 				i := offset + row
 				if len(linesForView) == 0 && row == 0 {
 					text = "(empty)"
-					if m.sideGit && m.gitViewError != "" {
+					if m.sideWorktrees && m.worktreeError != "" {
+						text = "(" + m.worktreeError + ")"
+					} else if m.sideWorktrees && len(m.worktrees) > 0 {
+						text = "(no matches)"
+					} else if m.sideGit && m.gitViewError != "" {
 						text = "(" + m.gitViewError + ")"
 					} else if m.sideGit && len(m.gitViewStatuses) == 0 {
 						text = "(no changes)"
@@ -858,8 +874,27 @@ func (m model) View() string {
 					}
 				}
 				text = fit(text, contentWidth)
+				style := lipgloss.NewStyle()
 				if i == selected && len(linesForView) > 0 && m.bufferFocus {
-					text = lipgloss.NewStyle().Reverse(true).Foreground(lipgloss.Color("2")).Bold(true).Render(text)
+					style = style.Reverse(true).Foreground(lipgloss.Color("2")).Bold(true)
+				}
+				if m.sideWorktrees && i < len(linesForView) {
+					items := m.worktreeMatches()
+					item := items[i]
+					branchStart := len("  ") + len("  ") + len(item.path)
+					if item.branch != "" && branchStart+2 <= len(text) && strings.HasPrefix(text[branchStart:], " (") {
+						branchText := text[branchStart+2:]
+						suffix := ""
+						if end := strings.IndexByte(branchText, ')'); end >= 0 {
+							branchText, suffix = branchText[:end], branchText[end:]
+						}
+						text = style.Render(text[:branchStart+2]) +
+							style.Foreground(lipgloss.Color("1")).Render(branchText) + style.Render(suffix)
+					} else {
+						text = style.Render(text)
+					}
+				} else {
+					text = style.Render(text)
 				}
 				lines = append(lines, text)
 			}
@@ -888,7 +923,7 @@ func (m model) View() string {
 				top = " ◇ " + strings.Repeat("─", width-5)
 			}
 			titleText := m.sideView().title()
-			if isBuffer && !m.sideGit && m.bufferIndex != 0 {
+			if isBuffer && !m.sideGit && !m.sideWorktrees && m.bufferIndex != 0 {
 				titleText = fmt.Sprintf("Buffer %d", m.bufferIndex)
 			}
 			if isBuffer && width >= len(titleText)+4 {

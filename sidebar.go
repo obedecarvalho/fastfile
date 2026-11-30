@@ -145,6 +145,9 @@ func (gitView) key(m *model, key string) (bool, tea.Cmd) {
 }
 
 func (m model) sideView() sidebarView {
+	if m.sideWorktrees {
+		return worktreeView{}
+	}
 	if m.sideGit {
 		return gitView{}
 	}
@@ -212,11 +215,12 @@ func (m *model) toggleSideView(git bool) {
 	if !git && len(m.buffer) == 0 {
 		m.navigateBuffer(1)
 	}
-	if m.bufferOpen && m.sideGit == git && !m.bufferFocus {
+	if m.bufferOpen && !m.sideWorktrees && m.sideGit == git && !m.bufferFocus {
 		m.bufferFocus = true
 		return
 	}
-	if m.bufferOpen && m.sideGit != git {
+	if m.bufferOpen && (m.sideWorktrees || m.sideGit != git) {
+		m.sideWorktrees = false
 		m.sideGit = git
 		m.bufferFocus = true
 		if git {
@@ -225,6 +229,7 @@ func (m *model) toggleSideView(git bool) {
 		return
 	}
 	m.sideGit = git
+	m.sideWorktrees = false
 	m.toggleBuffer()
 	if git && m.bufferOpen {
 		m.refreshGitView(true)

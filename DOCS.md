@@ -38,7 +38,7 @@ Press `y` to copy the selected item's name, or `yy` in quick succession to copy 
 
 Press `b` to add or remove the selected file, directory or symbolic link from the session buffer; buffered items are marked with `★`. The buffer is discarded on exit. Press `Space b` to open or close its column and `Space f` to return focus to files. Paths are listed in insertion order relative to the starting directory, but identified by absolute path without resolving symbolic links.
 
-When a side view is open but files are focused, its shortcut (`Space b` or `Space g`) focuses the side view instead of closing it. Press the same shortcut again while the side view is focused to close it. The other shortcut switches views and focuses the sidebar.
+When a side view is open but files are focused, its shortcut (`Space b`, `Space g`, or `Space w`) focuses the side view instead of closing it. Press the same shortcut again while the side view is focused to close it. Another shortcut switches views and focuses the sidebar.
 
 With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Down, `/` to filter the displayed paths, `b` to remove an item, and `v`, `e` or `d` to act on it. `Enter` does not navigate to a buffer item. Missing items remain in the buffer until removed.
 
@@ -49,6 +49,12 @@ Press `Space g` to open the Git status view in the same side column; `Space b` s
 The sidebar header shows the repository directory name and current branch. For a detached HEAD it shows `detached` and the short commit hash. The header is truncated when the sidebar is too narrow.
 
 While the Git view is focused, the directory column supplying its repository is marked with `◇` and a cyan border. Press `b` on a Git item to add it to or remove it from the buffer; `★` marks buffered items.
+
+### Worktrees
+
+Press `Space w` to list the worktrees of the focused directory's repository. The current worktree is marked with `*` and listed first; the others are sorted by path. Each line shows the path and branch, with `detached`, `locked`, `prunable`, and `unavailable` indicators where applicable. Use `/` to filter by path or branch, and press `Enter` to navigate the files panel to the selected worktree. An inaccessible worktree stays in the list and reports an error when selected.
+
+The list refreshes when opened, on `r`, after external commands and with `--reload`. Outside a repository or on a Git error, the view displays a message. This view does not create or remove worktrees.
 
 ### Side-column zoom
 

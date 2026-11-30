@@ -50,6 +50,7 @@ Then run `fastfile` or `fastfile /home`.
 | [ / ] (buffer sidebar) | Switch between nonempty buffers |
 | Space b | Open, focus, or close the buffer |
 | Space g | Open, focus, or close the Git status view |
+| Space w | Open, focus, or close the worktrees view |
 | Space f | Focus the files column |
 | Page Up / Page Down | Navigate the side column by pages |
 | . | Toggle hidden files |
