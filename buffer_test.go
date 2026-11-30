@@ -84,8 +84,13 @@ func TestBufferNavigationAndFilter(t *testing.T) {
 	}
 	press(tea.KeyMsg{Type: tea.KeySpace})
 	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	if !m.bufferOpen || !m.bufferFocus {
+		t.Fatal("Space b should focus the open buffer")
+	}
+	press(tea.KeyMsg{Type: tea.KeySpace})
+	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
 	if m.bufferOpen {
-		t.Fatal("ctrl+b should close buffer")
+		t.Fatal("Space b should close the focused buffer")
 	}
 }
 

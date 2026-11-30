@@ -37,6 +37,8 @@ Press `y` to copy the selected item's name, or `yy` in quick succession to copy 
 
 Press `b` to add or remove the selected file, directory or symbolic link from the session buffer; buffered items are marked with `★`. The buffer is discarded on exit. Press `Space b` to open or close its column and `Space f` to return focus to files. Paths are listed in insertion order relative to the starting directory, but identified by absolute path without resolving symbolic links.
 
+When a side view is open but files are focused, its shortcut (`Space b` or `Space g`) focuses the side view instead of closing it. Press the same shortcut again while the side view is focused to close it. The other shortcut switches views and focuses the sidebar.
+
 With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Down, `/` to filter the displayed paths, `b` to remove an item, and `v`, `e` or `d` to act on it. `Enter` does not navigate to a buffer item. Missing items remain in the buffer until removed.
 
 ### Git status view

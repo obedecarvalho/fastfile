@@ -110,6 +110,43 @@ func TestGitSideView(t *testing.T) {
 	}
 }
 
+func TestSideViewShortcutFocusAndClose(t *testing.T) {
+	for _, tc := range []struct {
+		key string
+		git bool
+	}{{"b", false}, {"g", true}} {
+		t.Run(tc.key, func(t *testing.T) {
+			dir := t.TempDir()
+			m := model{columns: []column{{path: dir}}, width: 100, height: 10}
+			press := func(key tea.KeyMsg) {
+				t.Helper()
+				updated, _ := m.Update(key)
+				m = updated.(model)
+			}
+			shortcut := func(key string) {
+				press(tea.KeyMsg{Type: tea.KeySpace})
+				press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+			}
+			shortcut(tc.key)
+			if !m.bufferOpen || !m.bufferFocus || m.sideGit != tc.git {
+				t.Fatal("shortcut should open and focus the requested view")
+			}
+			shortcut("f")
+			if !m.bufferOpen || m.bufferFocus {
+				t.Fatal("Space f should focus files without closing the sidebar")
+			}
+			shortcut(tc.key)
+			if !m.bufferOpen || !m.bufferFocus || m.sideGit != tc.git {
+				t.Fatal("shortcut should refocus the open view")
+			}
+			shortcut(tc.key)
+			if m.bufferOpen {
+				t.Fatal("shortcut should close the focused view")
+			}
+		})
+	}
+}
+
 func TestSidebarWidth(t *testing.T) {
 	for _, tc := range []struct {
 		input string

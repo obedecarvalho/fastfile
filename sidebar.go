@@ -208,6 +208,10 @@ func (m *model) refreshGitView(force bool) {
 }
 
 func (m *model) toggleSideView(git bool) {
+	if m.bufferOpen && m.sideGit == git && !m.bufferFocus {
+		m.bufferFocus = true
+		return
+	}
 	if m.bufferOpen && m.sideGit != git {
 		m.sideGit = git
 		m.bufferFocus = true

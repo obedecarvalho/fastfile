@@ -46,8 +46,8 @@ Then run `fastfile` or `fastfile /home`.
 | [ / ] | Shift columns manually |
 | z | Zoom or restore the focused column |
 | b | Add or remove the selected item from the buffer (also in Git view) |
-| Space b | Open or close the buffer |
-| Space g | Open or close the Git status view |
+| Space b | Open, focus, or close the buffer |
+| Space g | Open, focus, or close the Git status view |
 | Space f | Focus the files column |
 | Page Up / Page Down | Navigate the side column by pages |
 | . | Toggle hidden files |
