@@ -2,7 +2,10 @@
 
 ## Requirements
 
-Linux, Go 1.26.4 or later, and internet access to download dependencies on the first build. Install `just` to use the recipes below.
+- Linux and Go 1.26.4 or later.
+- Internet access to download dependencies on the first build if they are not cached.
+- Git for the full test suite.
+- `just` to use the recipes below.
 
 ## Build and run
 

@@ -1,52 +1,81 @@
 # Fastfile documentation
 
-## Usage and options
+## Command-line options
 
-To open another directory, pass its path as an argument, for example `./fastfile /home`.
+Run `fastfile` to open the current directory, or `fastfile /home` to open another directory. If the binary is not on your `PATH`, use `./fastfile` from the directory containing it.
 
-Use `./fastfile --help` to show the version and available options.
+| Option | Effect |
+| --- | --- |
+| `--help` | Show the version and available options. |
+| `--allow-parent` | Allow navigation above the starting directory. |
+| `--reload` | Refresh the listing and active Git statuses every five seconds. |
+| `--git` | Enable Git status indicators in the file listing at startup. |
+| `--config FILE` | Use the specified [configuration file](#configuration). |
+| `--example-config` | Print a sample configuration and exit. |
 
-With no argument, Fastfile opens the current directory. Browsing does not change files or execute selected files; the `e` shortcut opens an editor that can change them.
+## Navigation, preview and metadata
 
-By default, you cannot navigate above the starting directory. Use `./fastfile --allow-parent /home` to allow navigation to parent directories. This is a navigation restriction, not a security barrier against symbolic links.
+See the [shortcuts in the README](README.md#controls), or press `?` while browsing.
 
-Press `Ctrl+Space` to exit and write the absolute path of the focused item to standard output. If no item is selected, the current directory path is written instead. Exiting with `q` or `Ctrl+C` writes no path.
+By default, you cannot navigate above the starting directory. Use `fastfile --allow-parent /home` to allow navigation to parent directories. This is a navigation restriction, not a security barrier against symbolic links. Browsing does not change files or execute selected files.
+
+The rightmost preview column shows the contents of the highlighted directory or a text preview of the highlighted file when the layout has room. The text preview is read-only and may be truncated. Use `v` to open the file in an [external pager](#external-tools).
+
+Press `z` to expand the focused files column across the screen. Navigation continues to work in this mode; press `z` again to restore the column layout.
+
+The metadata bar above the shortcuts follows the focused panel and shows the selected item's size, modification time and permissions. When a file contains null bytes within the first 256 KiB, the bar also shows the detected content type if available. In the file listing, symbolic links are marked with `@` and directories with `/`.
+
+## Selection and clipboard
+
+With the files column focused, press `Ctrl+Space` to exit and write the absolute path of the selected item to standard output. If no item is selected, Fastfile writes the current directory path instead. This shortcut does not select an item or exit from the side column. Exiting with `q` or `Ctrl+C` writes no path.
 
 Press `y` to copy the selected item's name, or `yy` in quick succession to copy its absolute path, without exiting. This also works in the buffer and Git views. It requires `wl-copy`, `xclip`, `xsel`, or `pbcopy`.
 
-Use `--reload` to automatically refresh the listing and, when enabled, Git statuses every 5 seconds, for example `./fastfile --reload /home`.
+## Side column
 
-Git indicators are disabled by default. Use `--git` to enable them at startup or press `Ctrl+g` to toggle them while browsing.
+### Buffer
 
-See the [shortcuts in the README](README.md#controls).
+Press `b` to add or remove the selected file, directory or symbolic link from the session buffer; buffered items are marked with `★`. The buffer is discarded on exit. Press `Space b` to open or close its column and `Space f` to return focus to files. Paths are listed in insertion order relative to the starting directory, but identified by absolute path without resolving symbolic links.
 
-Press `z` to expand the focused column across the screen. Navigation continues to work in this mode; press `z` again to restore the column layout.
+With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Down, `/` to filter the displayed paths, `b` to remove an item, and `v`, `e` or `d` to act on it. `Enter` does not navigate to a buffer item. Missing items remain in the buffer until removed.
 
-External programs use the terminal and return to the interface when they finish. The `v` and `e` shortcuts use commands configured in `fastfile.conf` or, if absent, `$PAGER` and `$EDITOR`, respectively. If they are not set, a message is displayed. Viewing and editing require a regular file. The listing and any active Git indicators are refreshed on return.
-
-The `d` shortcut works even without `--git` and uses `git difftool` to open staged changes (index against HEAD) followed by unstaged changes (files against the index), including for directories. By default, Git opens the tool for each changed file; directory-capable tools can instead compare each set of changes together using `git_diff_dir`. Untracked files are not compared. If there are no tracked changes, no comparison is opened. Outside a repository, a message is displayed. Comparing two arbitrary files is not available.
-
-The metadata bar above the shortcuts shows the selected item's size, modification time and permissions. For files containing null bytes within the first 256 KiB, it also shows the detected content type when available. It follows the focused panel. Symbolic links are marked with `@` and directories with `/`.
-
-Press `b` to add or remove the selected file, directory or symbolic link from the session buffer; buffered items are marked with `★`. The buffer is discarded on exit. Press `Space b` to open or close its column and `Space f` to return focus to files. Paths are listed in insertion order relative to the starting directory, but identified by absolute path without resolving symbolic links. With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Down, `/` to filter the displayed paths, `b` to remove an item, and `v`, `e` or `d` to act on it. Enter and Ctrl+Space do not navigate or select buffer items. Missing items remain in the buffer until removed.
-
-Press `z` while the buffer is focused to zoom it; press `z` again to restore the layout. In manual buffer zoom, `Space f` and `Space b` do nothing. If the terminal is too narrow, the buffer opens in automatic zoom: `Space b` closes it, and `z` restores the layout once the terminal is wide enough.
+### Git status view
 
 Press `Space g` to open the Git status view in the same side column; `Space b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and lists changed and untracked files (not ignored files), with paths relative to the repository root and status markers. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
 
 While the Git view is focused, the directory column supplying its repository is marked with `◇` and a cyan border. Press `b` on a Git item to add it to or remove it from the buffer; `★` marks buffered items.
 
+### Side-column zoom
+
+Press `z` while the side column is focused to zoom it; press `z` again to restore the layout when the terminal is wide enough. In manual zoom, `Space f` and the shortcut for closing the current view do nothing, but you can switch to the other side view. If the terminal is too narrow, the side column opens in automatic zoom and can still be closed with the shortcut for the current view (`Space b` for Buffer, `Space g` for Git).
+
+## Git indicators in the file listing
+
+Git indicators are disabled by default. Use `--git` to enable them at startup or press `Ctrl+g` to toggle them while browsing.
+
 In Git repositories, `[A]` indicates a newly staged file, `[S]` indicates other staged changes, `[M]` indicates unstaged changes and `[?]` indicates untracked files. Markers can be combined, such as `[AM]`; directories aggregate the statuses of items they contain. Colors also indicate status, but the focused item retains its selection highlight. Press `r` to refresh statuses. Outside a repository or without Git installed, browsing works without Git indicators. Deleted files do not appear in the listing, but their existing directories receive the corresponding indicator.
 
 The `[I]` marker identifies files and directories ignored by Git, distinguishing them from new (`[?]`) and modified (`[M]`) files. Items inside an ignored directory also receive `[I]`; this status is not aggregated to ancestor directories.
 
-### External program configuration
+## External tools
 
-Create `$HOME/.config/fastfile.conf` to define the commands used by the `e`, `v` and `d` shortcuts:
+The `v` and `e` shortcuts open a regular file in the configured pager or editor. If no command is configured, they use `$PAGER` or `$EDITOR`, respectively. If neither source provides a command for the shortcut, Fastfile displays a message. External programs use the terminal, and Fastfile refreshes the listing and active Git statuses when they return.
 
-If the starting directory contains `.fastfile.conf`, Fastfile uses that file instead of the global configuration for all settings. The files are not merged. The chosen file remains in use when navigating to other directories.
+The `d` shortcut works even without `--git` and uses `git difftool` to open staged changes (index against HEAD) followed by unstaged changes (files against the index), including for directories. By default, Git opens the tool for each changed file; directory-capable tools can instead compare each set of changes together using `git_diff_dir`. Untracked files are not compared. If there are no tracked changes, no comparison is opened. Outside a repository, a message is displayed. Comparing two arbitrary files is not available.
 
-To use another configuration file instead, pass `--config /path/to/fastfile.conf` (or `--config=/path/to/fastfile.conf`). Relative paths are resolved from the starting working directory. An explicitly specified file must exist and be readable; errors are shown when invoking an external tool.
+## Configuration
+
+### Configuration file selection
+
+Fastfile uses one configuration file, in this order:
+
+1. The file specified with `--config FILE` or `--config=FILE`, if provided. A relative path is resolved from the directory where you ran the command. For example, `fastfile --config custom.conf /home` opens `/home` but looks for `custom.conf` in your shell's current directory.
+2. `.fastfile.conf` in the directory Fastfile opens at startup, if present.
+3. `$HOME/.config/fastfile.conf`, if present.
+
+The files are not merged, and browsing to another directory does not switch the chosen file. If Fastfile cannot read or parse it at startup, the interface uses the default layout settings. If the problem persists when you invoke an external tool, Fastfile reports the error then. If the file can be read and parsed but contains an invalid `compact_directories` or `sidebar_width` value, startup fails.
+
+### Settings and examples
 
 Print a sample containing all supported settings with `fastfile --example-config`. For example, to create an alternative configuration:
 
@@ -55,10 +84,10 @@ fastfile --example-config > my-fastfile.conf
 fastfile --config my-fastfile.conf
 ```
 
-The sample preserves the defaults: editor and pager use environment variables, the Git difftool is not configured, and directory comparison and compact directories are disabled. Uncomment and edit the settings as needed.
+The generated sample preserves the defaults: editor and pager use environment variables, Git difftool is not configured, directory comparison and compact directories are disabled, and the side-column width is automatic. Here is an example with custom values:
 
 ```ini
-# Each command may include arguments
+# Editor and pager commands may include arguments
 editor = vim
 pager = bat --paging=always
 git_diff = meld
@@ -70,7 +99,7 @@ compact_directories = true
 sidebar_width = 35%
 ```
 
-Empty lines and lines beginning with `#` are ignored. Editor and pager commands accept arguments, quotes and escapes, without shell expansion or execution. Empty or missing `editor` and `pager` settings fall back to `$EDITOR` and `$PAGER`; for `git_diff`, a message is displayed if it is not configured. The file is read again each time a shortcut is invoked.
+Empty lines and lines beginning with `#` are ignored. Editor and pager commands accept arguments, quotes and escapes, without shell expansion or execution. Fastfile rereads the file when you invoke `v`, `e` or `d`; `compact_directories` and `sidebar_width` are applied at startup.
 
 For `git_diff`, specify only the name of a tool recognized or configured by Git, such as `meld` or `vimdiff` (see `git difftool --tool-help`). For custom tools, configure `difftool.<name>.cmd` in Git. Editor and pager commands receive the file path after `--`.
 
@@ -100,4 +129,4 @@ Configure an editor for the `e` shortcut, for example:
 export EDITOR='vim'
 ```
 
-Then run `./fastfile` in the same terminal.
+Then run `fastfile` in the same terminal.

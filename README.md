@@ -1,6 +1,6 @@
-## Fastfile
+# Fastfile
 
-A Linux file browser written in Go, with Miller columns and a session buffer.
+Fastfile is a keyboard-driven terminal file browser for Linux. Browse directories side by side in Miller columns, preview files as you move, and collect items in a session buffer for later use. Inspect Git changes in a side panel, or press `Ctrl+Space` to return the selected path to your shell.
 
 ## Installation and usage
 
@@ -53,25 +53,23 @@ Then run `fastfile` or `fastfile /home`.
 | . | Toggle hidden files |
 | / | Filter names or side-column paths; Enter confirms and Esc clears |
 | s | Change sort order between name, size and date |
-| r | Refresh listing |
-| v | View file with $PAGER |
-| e | Edit file with $EDITOR |
+| r | Refresh the listing and active Git statuses in the files or Git view |
+| v | View a file with the configured pager (defaults to `$PAGER`) |
+| e | Edit a file with the configured editor (defaults to `$EDITOR`) |
 | d | Show Git differences for the selected item |
 | y / yy | Copy the selected item's name / absolute path to the clipboard |
 | Ctrl+g | Toggle Git indicators |
 | ? | Open or close shortcuts; Esc also closes them |
-| Ctrl+Space | Select the focused item and exit |
+| Ctrl+Space | Print the selection and exit (files column only) |
 | q or Ctrl+C | Exit |
 
 In the shortcuts list, use ↑/↓, k/j or Page Up/Page Down to scroll.
 
 Copying requires `wl-copy`, `xclip`, `xsel`, or `pbcopy` to be available.
 
-Configure the editor, pager and Git diff tool in `$HOME/.config/fastfile.conf`; see [configuration details](DOCS.md#external-program-configuration).
-Use `--config /path/to/fastfile.conf` to select a different configuration file.
-Run `fastfile --example-config` to print a sample configuration; redirect it to a file to use it as a starting point.
-
 ## Documentation
 
-- [Usage, controls and features](DOCS.md)
+- [Usage and features](DOCS.md)
+- [Configuration](DOCS.md#configuration)
 - [Building and development](DEV.md)
+- [Changelog](CHANGELOG.md)
