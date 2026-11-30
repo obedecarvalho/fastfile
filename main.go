@@ -19,10 +19,11 @@ const previewLimit = 256 * 1024
 var version = "dev"
 
 type entry struct {
-	name string
-	info os.FileInfo
-	link bool
-	err  error
+	name   string
+	info   os.FileInfo
+	link   bool
+	err    error
+	branch string
 }
 
 type column struct {
@@ -125,7 +126,14 @@ func loadColumnCompact(path, filter string, hidden bool, order int, selected str
 		if !strings.Contains(strings.ToLower(name), strings.ToLower(filter)) {
 			continue
 		}
-		c.entries = append(c.entries, entry{name, info, link, err})
+		branch := ""
+		if err == nil && info.IsDir() {
+			dir := filepath.Join(path, name)
+			if _, statErr := os.Stat(filepath.Join(dir, ".git")); statErr == nil {
+				branch, _ = gitBranch(dir)
+			}
+		}
+		c.entries = append(c.entries, entry{name, info, link, err, branch})
 	}
 	sort.SliceStable(c.entries, func(i, j int) bool {
 		a, b := c.entries[i], c.entries[j]
@@ -154,6 +162,9 @@ func loadColumnCompact(path, filter string, hidden bool, order int, selected str
 
 func compactDirectory(parent, name string, info os.FileInfo, hidden bool) (string, os.FileInfo) {
 	for {
+		if _, err := os.Stat(filepath.Join(parent, name, ".git")); err == nil {
+			break
+		}
 		items, err := os.ReadDir(filepath.Join(parent, name))
 		if err != nil {
 			break
@@ -784,6 +795,10 @@ func (m model) View() string {
 					} else {
 						text = "  " + text
 					}
+					branchStart := len(text)
+					if e.branch != "" {
+						text += " (" + e.branch + ")"
+					}
 					text = fit(text, contentWidth)
 					style := lipgloss.NewStyle()
 					if status.modified {
@@ -803,7 +818,17 @@ func (m model) View() string {
 							style = style.Foreground(lipgloss.Color("2")).Bold(true)
 						}
 					}
-					text = style.Render(text)
+					if e.branch != "" && branchStart < len(text) && strings.HasPrefix(text[branchStart:], " (") {
+						branchText := text[branchStart+2:]
+						suffix := ""
+						if end := strings.IndexByte(branchText, ')'); end >= 0 {
+							branchText, suffix = branchText[:end], branchText[end:]
+						}
+						text = style.Render(text[:branchStart+2]) +
+							style.Foreground(lipgloss.Color("1")).Render(branchText) + style.Render(suffix)
+					} else {
+						text = style.Render(text)
+					}
 				} else {
 					text = fit("", contentWidth)
 				}

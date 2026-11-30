@@ -10,6 +10,36 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+func TestRepositoryBranchInExplorer(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	if err := os.Mkdir(repo, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"checkout", "-qb", "feature"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(repo, "child"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadColumnCompact(parent, "", false, 0, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.entries) != 1 || c.entries[0].name != "repo" || c.entries[0].branch != "feature" {
+		t.Fatalf("repository entry: %+v", c.entries)
+	}
+	m := model{columns: []column{c}, start: -1, width: 100, height: 10}
+	if view := m.View(); !strings.Contains(view, "repo/ (feature)") {
+		t.Fatalf("branch missing from explorer:\n%s", view)
+	}
+}
+
 func TestGitStatuses(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
