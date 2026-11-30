@@ -38,6 +38,7 @@ type model struct {
 	focus                               int
 	allowParent                         bool
 	reload                              bool
+	reloadInterval                      time.Duration
 	showGit                             bool
 	hidden                              bool
 	compactDirs                         bool
@@ -301,13 +302,17 @@ func (m *model) back() {
 type reloadMsg time.Time
 type yankTimeoutMsg int
 
-func reloadTick() tea.Cmd {
-	return tea.Tick(5*time.Second, func(t time.Time) tea.Msg { return reloadMsg(t) })
+func (m model) reloadTick() tea.Cmd {
+	interval := m.reloadInterval
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	return tea.Tick(interval, func(t time.Time) tea.Msg { return reloadMsg(t) })
 }
 
 func (m model) Init() tea.Cmd {
 	if m.reload {
-		return reloadTick()
+		return m.reloadTick()
 	}
 	return nil
 }
@@ -341,7 +346,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.refreshGit()
 			}
 			m.refreshGitView(true)
-			return m, reloadTick()
+			return m, m.reloadTick()
 		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -880,15 +885,16 @@ func (m model) helpView() string {
 }
 
 const usage = `fastfile %s
-Usage: fastfile [--allow-parent] [--reload] [--git] [--config file] [--example-config] [--help] [directory]
+Usage: fastfile [--allow-parent] [--reload[=seconds]] [--git] [--show-hide] [--config file] [--example-config] [--help] [directory]
 
 Argument:
   directory       Starting directory (default: current directory).
 
 Options:
   --allow-parent  Allow navigation above the starting directory.
-  --reload        Refresh the listing and active Git statuses every 5 seconds.
+  --reload[=seconds]  Refresh periodically (default: 5 seconds).
   --git           Enable Git status indicators.
+  --show-hide     Show hidden files at startup.
   --config file   Use an alternative configuration file.
   --example-config  Print an example configuration and exit.
   --help          Show this help and the version.
@@ -912,8 +918,9 @@ sidebar_width = auto
 `
 
 type options struct {
-	path, configPath                                  string
-	allowParent, reload, showGit, help, exampleConfig bool
+	path, configPath                                              string
+	allowParent, reload, showGit, showHidden, help, exampleConfig bool
+	reloadInterval                                                time.Duration
 }
 
 func parseOptions(args []string) (options, error) {
@@ -923,10 +930,29 @@ func parseOptions(args []string) (options, error) {
 		arg := args[i]
 		if arg == "--allow-parent" {
 			opts.allowParent = true
-		} else if arg == "--reload" {
+		} else if arg == "--reload" || strings.HasPrefix(arg, "--reload=") {
 			opts.reload = true
+			value := ""
+			hasValue := strings.HasPrefix(arg, "--reload=")
+			if hasValue {
+				value = strings.TrimPrefix(arg, "--reload=")
+			} else if i+1 < len(args) && len(args[i+1]) > 0 &&
+				(args[i+1][0] >= '0' && args[i+1][0] <= '9' ||
+					strings.HasPrefix(args[i+1], "-") && len(args[i+1]) > 1 && args[i+1][1] >= '0' && args[i+1][1] <= '9') {
+				i++
+				value, hasValue = args[i], true
+			}
+			if hasValue {
+				seconds, err := strconv.ParseInt(value, 10, 64)
+				if err != nil || seconds <= 0 || seconds > int64((1<<63-1)/int64(time.Second)) {
+					return opts, fmt.Errorf("--reload requires a positive whole number of seconds")
+				}
+				opts.reloadInterval = time.Duration(seconds) * time.Second
+			}
 		} else if arg == "--git" {
 			opts.showGit = true
+		} else if arg == "--show-hide" {
+			opts.showHidden = true
 		} else if arg == "--help" {
 			opts.help = true
 		} else if arg == "--example-config" {
@@ -988,12 +1014,12 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	c, err := loadColumn(abs, "", false, 0, "")
+	c, err := loadColumn(abs, "", opts.showHidden, 0, "")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, showGit: opts.showGit, configPath: configPath, initialDir: abs, compactDirs: compact, sidebarWidthPercent: sidebarWidth}
+	m := model{columns: []column{c}, start: -1, allowParent: opts.allowParent, reload: opts.reload, reloadInterval: opts.reloadInterval, showGit: opts.showGit, hidden: opts.showHidden, configPath: configPath, initialDir: abs, compactDirs: compact, sidebarWidthPercent: sidebarWidth}
 	if m.showGit {
 		m.refreshGit()
 	}

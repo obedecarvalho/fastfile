@@ -8,8 +8,9 @@ Run `fastfile` to open the current directory, or `fastfile /home` to open anothe
 | --- | --- |
 | `--help` | Show the version and available options. |
 | `--allow-parent` | Allow navigation above the starting directory. |
-| `--reload` | Refresh the listing and active Git statuses every five seconds. |
+| `--reload[=seconds]` | Refresh the listing and active Git statuses periodically. Defaults to five seconds; use `--reload=10` or `--reload 10` to set a positive whole number of seconds. A numeric directory immediately after `--reload` is interpreted as the interval; use `./10` to specify that directory instead. |
 | `--git` | Enable Git status indicators in the file listing at startup. |
+| `--show-hide` | Show hidden files at startup; `.` still toggles their visibility. |
 | `--config FILE` | Use the specified [configuration file](#configuration). |
 | `--example-config` | Print a sample configuration and exit. |
 

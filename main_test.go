@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -28,14 +29,67 @@ func TestHelp(t *testing.T) {
 		"Usage: fastfile",
 		"directory       Starting directory (default: current directory).",
 		"--allow-parent  Allow navigation above the starting directory.",
-		"--reload        Refresh the listing and active Git statuses every 5 seconds.",
+		"--reload[=seconds]  Refresh periodically (default: 5 seconds).",
 		"--git           Enable Git status indicators.",
+		"--show-hide     Show hidden files at startup.",
 		"--config file   Use an alternative configuration file.",
 		"--example-config  Print an example configuration and exit.",
 		"--help          Show this help and the version.",
 	} {
 		if !strings.Contains(string(output), want) {
 			t.Errorf("help missing %q: %s", want, output)
+		}
+	}
+}
+
+func TestShowHideOption(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".hidden"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{{nil, false}, {[]string{"--show-hide"}, true}} {
+		opts, err := parseOptions(tc.args)
+		if err != nil || opts.showHidden != tc.want {
+			t.Fatalf("parseOptions(%v): showHidden=%v, error=%v", tc.args, opts.showHidden, err)
+		}
+		c, err := loadColumn(dir, "", opts.showHidden, 0, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := model{columns: []column{c}, hidden: opts.showHidden, width: 80, height: 10}
+		if got := strings.Contains(m.View(), ".hidden"); got != tc.want {
+			t.Fatalf("initial visibility = %v, want %v", got, tc.want)
+		}
+		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(".")})
+		if got := strings.Contains(updated.(model).View(), ".hidden"); got == tc.want {
+			t.Fatalf("toggle did not change visibility from %v", tc.want)
+		}
+	}
+}
+
+func TestReloadOption(t *testing.T) {
+	for _, tc := range []struct {
+		args     []string
+		interval time.Duration
+		path     string
+	}{
+		{[]string{"--reload"}, 0, "."},
+		{[]string{"--reload", "10", "dir"}, 10 * time.Second, "dir"},
+		{[]string{"--reload=7", "dir"}, 7 * time.Second, "dir"},
+		{[]string{"--reload", "dir"}, 0, "dir"},
+		{[]string{"--reload", "./10"}, 0, "./10"},
+	} {
+		opts, err := parseOptions(tc.args)
+		if err != nil || !opts.reload || opts.reloadInterval != tc.interval || opts.path != tc.path {
+			t.Errorf("%v: %+v, %v", tc.args, opts, err)
+		}
+	}
+	for _, args := range [][]string{{"--reload=0"}, {"--reload=-1"}, {"--reload", "-1"}, {"--reload=abc"}, {"--reload="}, {"--reload=9223372037"}} {
+		if _, err := parseOptions(args); err == nil {
+			t.Errorf("%v: expected error", args)
 		}
 	}
 }
