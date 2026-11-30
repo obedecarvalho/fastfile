@@ -602,8 +602,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) slots() int     { return max(1, m.width/24) }
-func (m model) autoStart() int { return max(0, m.focus+3-m.slots()) }
+func (m model) slots() int { return max(1, m.width/24) }
+func (m model) autoStart() int {
+	end := m.focus + 2
+	if m.current().chosen() != nil {
+		end++
+	}
+	return max(0, end-m.slots())
+}
 
 func humanSize(size int64) string {
 	if size < 1024 {
@@ -673,7 +679,9 @@ func (m model) View() string {
 			}
 		}
 	}
-	columns = append(columns, next)
+	if c.chosen() != nil {
+		columns = append(columns, next)
+	}
 	slots := m.slots()
 	showBuffer := m.bufferOpen && !m.zoomColumn
 	if showBuffer {
@@ -681,7 +689,11 @@ func (m model) View() string {
 	}
 	start := m.start
 	if start < 0 {
-		start = max(0, m.focus+3-slots)
+		end := m.focus + 2
+		if c.chosen() != nil {
+			end++
+		}
+		start = max(0, end-slots)
 	}
 	start = min(start, len(columns)-1)
 	count := min(slots, len(columns)-start)

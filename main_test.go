@@ -12,6 +12,26 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+func TestEmptyDirectoryHasNoExtraPreviewColumn(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadColumn(dir, "", false, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := model{columns: []column{c}, width: 120, height: 12, start: -1}
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(model)
+	if m.focus != 1 || m.current().chosen() != nil {
+		t.Fatal("expected to enter the empty directory")
+	}
+	if got := strings.Count(m.View(), "┌"); got != 2 {
+		t.Fatalf("expected parent and empty directory columns, got %d", got)
+	}
+}
+
 func TestHelp(t *testing.T) {
 	if os.Getenv("FASTFILE_TEST_HELP") == "1" {
 		os.Args = []string{"fastfile", "--help"}
