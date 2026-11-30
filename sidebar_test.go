@@ -60,7 +60,7 @@ func TestGitSideView(t *testing.T) {
 		t.Fatal("Git view should replace buffer independently of Git indicators")
 	}
 	view := m.View()
-	for _, want := range []string{" Git ", "[M] modified", "[?] ★ new", "[M] removed"} {
+	for _, want := range []string{" Git ", "[.M] modified", "[??] ★ new", "[.D] removed"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
 		}
@@ -88,6 +88,14 @@ func TestGitSideView(t *testing.T) {
 	press(runeKey("v"))
 	if !strings.Contains(m.message, "inaccessible") {
 		t.Fatal("viewing a deleted file should report an error")
+	}
+	git("add", "removed")
+	press(runeKey("r"))
+	if view := m.View(); !strings.Contains(view, "[D.] removed") {
+		t.Errorf("staged deletion missing from view:\n%s", view)
+	}
+	if got := gitStatuses(dir)[filepath.Join(dir, "removed")].marker(); got != "D." {
+		t.Errorf("staged deletion indicator: got %q, want D.", got)
 	}
 	press(tea.KeyMsg{Type: tea.KeyEsc})
 	write("another", "new")
@@ -166,6 +174,39 @@ func TestGitSideViewRepositoryChange(t *testing.T) {
 	m.refreshGitView(false)
 	if m.gitViewError != "Not a Git repository" {
 		t.Fatalf("unexpected error: %q", m.gitViewError)
+	}
+}
+
+func TestGitSideViewBranch(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git("config", "user.email", "test@example.com")
+	git("config", "user.name", "Test")
+	git("checkout", "-qb", "test-branch")
+	m := model{columns: []column{{path: dir}}, width: 120, height: 10}
+	m.toggleSideView(true)
+	if m.gitViewBranch != "test-branch" || !strings.Contains(m.View(), "test-branch") {
+		t.Fatalf("branch missing from sidebar: %q\n%s", m.gitViewBranch, m.View())
+	}
+	git("commit", "--allow-empty", "-qm", "initial")
+	hash := git("rev-parse", "--short", "HEAD")
+	git("checkout", "-q", "--detach")
+	m.refreshGitView(true)
+	if want := "detached · " + hash; m.gitViewBranch != want {
+		t.Fatalf("detached HEAD: got %q, want %q", m.gitViewBranch, want)
+	}
+	m.columns[0].path = t.TempDir()
+	m.refreshGitView(false)
+	if m.gitViewBranch != "" || m.gitViewError != "Not a Git repository" {
+		t.Fatalf("stale branch outside repository: %q, %q", m.gitViewBranch, m.gitViewError)
 	}
 }
 

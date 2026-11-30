@@ -182,6 +182,7 @@ func (m *model) refreshGitView(force bool) {
 	m.gitViewRoot = root
 	m.gitViewStatuses = nil
 	m.gitViewError = ""
+	m.gitViewBranch = ""
 	if err != nil {
 		m.gitViewError = err.Error()
 	} else if root == "" {
@@ -190,6 +191,11 @@ func (m *model) refreshGitView(force bool) {
 		m.gitViewStatuses, err = gitFileStatuses(root)
 		if err != nil {
 			m.gitViewError = err.Error()
+		} else {
+			m.gitViewBranch, err = gitBranch(root)
+			if err != nil {
+				m.gitViewError = err.Error()
+			}
 		}
 	}
 	m.gitViewSelected = 0

@@ -60,6 +60,7 @@ type model struct {
 	bufferAutoZoom, savedColumnZoom     bool
 	sideGit                             bool
 	gitViewRoot, gitViewFilter          string
+	gitViewBranch                       string
 	gitViewError                        string
 	gitViewSelected                     int
 	gitViewStatuses                     map[string]gitStatus
@@ -828,7 +829,11 @@ func (m model) View() string {
 			}
 			if isBuffer && width >= len(m.sideView().title())+4 {
 				title := " " + m.sideView().title() + " "
-				top = title + strings.Repeat("─", width-2-len(title))
+				if m.sideGit && m.gitViewRoot != "" && m.gitViewBranch != "" {
+					title = " Git · " + filepath.Base(m.gitViewRoot) + " · " + m.gitViewBranch + " "
+				}
+				title = runewidth.Truncate(title, width-2, "…")
+				top = title + strings.Repeat("─", width-2-runewidth.StringWidth(title))
 			}
 			rows[0] += leftBorder.Render("┌") + border.Render(top+rightTop)
 			for row, line := range lines {

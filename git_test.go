@@ -46,13 +46,13 @@ func TestGitStatuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	statuses := gitStatuses(d)
-	if got := statuses[name].marker(); got != "SM" {
+	if got := statuses[name].marker(); got != "MM" {
 		t.Fatalf("file status: %q", got)
 	}
-	if got := statuses[untracked].marker(); got != "?" {
+	if got := statuses[untracked].marker(); got != "??" {
 		t.Fatalf("untracked status: %q", got)
 	}
-	if got := statuses[filepath.Join(d, "dir")].marker(); got != "SM?" {
+	if got := statuses[filepath.Join(d, "dir")].marker(); got != "**" {
 		t.Fatalf("directory status: %q", got)
 	}
 	c, err := loadColumn(d, "", false, 0, "")
@@ -61,21 +61,21 @@ func TestGitStatuses(t *testing.T) {
 	}
 	m := model{columns: []column{c}, start: -1, width: 100, height: 10}
 	m.refreshGit()
-	if strings.Contains(m.View(), "[SM?]") {
+	if strings.Contains(m.View(), "[**]") {
 		t.Fatal("Git markers should be hidden by default")
 	}
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
 	m = updated.(model)
-	if !strings.Contains(m.View(), "[SM?] dir/") {
+	if !strings.Contains(m.View(), "[**] dir/") {
 		t.Fatal("directory marker missing from view")
 	}
 	git("add", ".")
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("r")})
 	m = updated.(model)
-	if got := m.git[filepath.Join(d, "dir")].marker(); got != "AS" {
+	if got := m.git[filepath.Join(d, "dir")].marker(); got != "*." {
 		t.Fatalf("refresh status: %q", got)
 	}
-	if got := m.git[untracked].marker(); got != "A" {
+	if got := m.git[untracked].marker(); got != "A." {
 		t.Fatalf("new staged file status: %q", got)
 	}
 	if err := os.WriteFile(untracked, []byte("changed after staging"), 0644); err != nil {
@@ -86,7 +86,7 @@ func TestGitStatuses(t *testing.T) {
 	}
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
 	m = updated.(model)
-	if m.showGit || strings.Contains(m.View(), "[AS]") {
+	if m.showGit || strings.Contains(m.View(), "[*.]") {
 		t.Fatal("Ctrl+g should hide Git markers")
 	}
 }
@@ -121,11 +121,11 @@ func TestGitIgnoredItems(t *testing.T) {
 	}
 	m := model{git: gitStatuses(d)}
 	for _, path := range []string{ignoredDir, inside, filepath.Join(d, "debug.log")} {
-		if got := m.statusFor(path).marker(); got != "I" {
-			t.Errorf("%s: got %q, want I", path, got)
+		if got := m.statusFor(path).marker(); got != "!!" {
+			t.Errorf("%s: got %q, want !!", path, got)
 		}
 	}
-	if got := m.statusFor(filepath.Join(d, "new")).marker(); got != "?" {
+	if got := m.statusFor(filepath.Join(d, "new")).marker(); got != "??" {
 		t.Errorf("new file: got %q, want ?", got)
 	}
 }

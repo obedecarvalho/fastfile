@@ -43,6 +43,8 @@ With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Do
 
 Press `Space g` to open the Git status view in the same side column; `Space b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and lists changed and untracked files (not ignored files), with paths relative to the repository root and status markers. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
 
+The sidebar header shows the repository directory name and current branch. For a detached HEAD it shows `detached` and the short commit hash. The header is truncated when the sidebar is too narrow.
+
 While the Git view is focused, the directory column supplying its repository is marked with `◇` and a cyan border. Press `b` on a Git item to add it to or remove it from the buffer; `★` marks buffered items.
 
 ### Side-column zoom
@@ -53,9 +55,9 @@ Press `z` while the side column is focused to zoom it; press `z` again to restor
 
 Git indicators are disabled by default. Use `--git` to enable them at startup or press `Ctrl+g` to toggle them while browsing.
 
-In Git repositories, `[A]` indicates a newly staged file, `[S]` indicates other staged changes, `[M]` indicates unstaged changes and `[?]` indicates untracked files. Markers can be combined, such as `[AM]`; directories aggregate the statuses of items they contain. Colors also indicate status, but the focused item retains its selection highlight. Press `r` to refresh statuses. Outside a repository or without Git installed, browsing works without Git indicators. Deleted files do not appear in the listing, but their existing directories receive the corresponding indicator.
+In Git repositories, markers have two positions: the first describes the index (staged changes), and the second the working tree (unstaged changes). A dot means no change in that position. For example, `[.M]` is an unstaged modification, `[M.]` a staged modification, `[MM]` both, `[.D]` an unstaged deletion, `[D.]` a staged deletion, and `[A.]` a staged addition. `[??]` identifies untracked files. Other letters follow Git's porcelain status codes, including renames and conflicts. Directories aggregate their contents; `*` in either position means multiple different statuses occur in that position. Colors also indicate status, but the focused item retains its selection highlight. Press `r` to refresh statuses. Outside a repository or without Git installed, browsing works without Git indicators. Deleted files do not appear in the listing, but their existing directories receive the corresponding indicator.
 
-The `[I]` marker identifies files and directories ignored by Git, distinguishing them from new (`[?]`) and modified (`[M]`) files. Items inside an ignored directory also receive `[I]`; this status is not aggregated to ancestor directories.
+The `[!!]` marker identifies files and directories ignored by Git, distinguishing them from untracked (`[??]`) and modified (`[.M]`) files. Items inside an ignored directory also receive `[!!]`; this status is not aggregated to ancestor directories.
 
 ## External tools
 

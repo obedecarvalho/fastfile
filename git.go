@@ -22,6 +22,22 @@ func gitRoot(dir string) (string, error) {
 	return strings.TrimSuffix(string(out), "\n"), nil
 }
 
+func gitBranch(root string) (string, error) {
+	cmd := exec.Command("git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	out, err := cmd.Output()
+	if err == nil {
+		return strings.TrimSpace(string(out)), nil
+	}
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+		return "", fmt.Errorf("Git branch: %w", err)
+	}
+	out, err = exec.Command("git", "-C", root, "rev-parse", "--short", "HEAD").Output()
+	if err != nil {
+		return "", fmt.Errorf("Git HEAD: %w", err)
+	}
+	return "detached · " + strings.TrimSpace(string(out)), nil
+}
+
 // gitFileStatuses returns only porcelain entries, unlike gitStatuses, which
 // also aggregates statuses for ancestor directories.
 func gitFileStatuses(root string) (map[string]gitStatus, error) {
@@ -38,13 +54,14 @@ func gitFileStatuses(root string) (map[string]gitStatus, error) {
 			continue
 		}
 		x, y := record[0], record[1]
-		status := gitStatus{}
+		status := gitStatus{x: x, y: y}
 		if x == '?' && y == '?' {
 			status.untracked = true
 		} else {
 			status.added = x == 'A'
 			status.staged = x != ' ' && x != '?' && x != 'A'
 			status.modified = y != ' ' && y != '?'
+			status.deleted = x == 'D' || y == 'D'
 		}
 		statuses[filepath.Join(root, string(record[3:]))] = status
 		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
@@ -55,31 +72,43 @@ func gitFileStatuses(root string) (map[string]gitStatus, error) {
 }
 
 type gitStatus struct {
-	added, staged, modified, untracked, ignored bool
+	added, staged, modified, untracked, ignored, deleted bool
+	x, y                                                 byte
 }
 
 func (s gitStatus) merge(other gitStatus) gitStatus {
-	return gitStatus{s.added || other.added, s.staged || other.staged, s.modified || other.modified, s.untracked || other.untracked, s.ignored || other.ignored}
+	mergeColumn := func(a, b byte) byte {
+		if a == 0 || a == ' ' {
+			return b
+		}
+		if b == 0 || b == ' ' || a == b {
+			return a
+		}
+		return '*'
+	}
+	return gitStatus{
+		added: s.added || other.added, staged: s.staged || other.staged,
+		modified: s.modified || other.modified, untracked: s.untracked || other.untracked,
+		ignored: s.ignored || other.ignored, deleted: s.deleted || other.deleted,
+		x: mergeColumn(s.x, other.x), y: mergeColumn(s.y, other.y),
+	}
 }
 
 func (s gitStatus) marker() string {
-	var b strings.Builder
-	if s.added {
-		b.WriteByte('A')
-	}
-	if s.staged {
-		b.WriteByte('S')
-	}
-	if s.modified {
-		b.WriteByte('M')
-	}
-	if s.untracked {
-		b.WriteByte('?')
-	}
 	if s.ignored {
-		b.WriteByte('I')
+		return "!!"
 	}
-	return b.String()
+	x, y := s.x, s.y
+	if (x == 0 || x == ' ') && (y == 0 || y == ' ') {
+		return ""
+	}
+	if x == 0 || x == ' ' {
+		x = '.'
+	}
+	if y == 0 || y == ' ' {
+		y = '.'
+	}
+	return string([]byte{x, y})
 }
 
 func (m model) statusFor(path string) gitStatus {
@@ -112,7 +141,7 @@ func gitStatuses(dir string) map[string]gitStatus {
 			continue
 		}
 		x, y := record[0], record[1]
-		status := gitStatus{}
+		status := gitStatus{x: x, y: y}
 		if x == '!' && y == '!' {
 			status.ignored = true
 		} else if x == '?' && y == '?' {
@@ -121,12 +150,16 @@ func gitStatuses(dir string) map[string]gitStatus {
 			status.added = x == 'A'
 			status.staged = x != ' ' && x != '?' && x != 'A'
 			status.modified = y != ' ' && y != '?'
+			status.deleted = x == 'D' || y == 'D'
 		}
 		path := filepath.Join(root, string(record[3:]))
 		for path != root && path != filepath.Dir(path) {
 			statuses[path] = statuses[path].merge(status)
 			// Ignored status applies to the ignored item, not its containing folders.
 			status.ignored = false
+			if x == '!' && y == '!' {
+				status.x, status.y = 0, 0
+			}
 			path = filepath.Dir(path)
 		}
 		// In porcelain -z, a rename/copy includes a second NUL-delimited source path.
