@@ -60,7 +60,7 @@ func TestGitSideView(t *testing.T) {
 		t.Fatal("Git view should replace buffer independently of Git indicators")
 	}
 	view := m.View()
-	for _, want := range []string{" Git ", "[.M] modified", "[??] ★ new", "[.D] removed"} {
+	for _, want := range []string{" Git ", "[.M] modified", "[??] new", "[.D] removed"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
 		}
@@ -68,16 +68,20 @@ func TestGitSideView(t *testing.T) {
 	if _, ignored := m.gitViewStatuses[filepath.Join(dir, "file.ignored")]; ignored || len(m.gitViewStatuses) != 3 {
 		t.Fatalf("unexpected statuses: %v", m.gitViewStatuses)
 	}
-	if !strings.Contains(view, "◇") || !strings.Contains(view, "★ new") {
-		t.Fatal("Git view should identify its source column and buffered items")
+	if !strings.Contains(view, "◇") || strings.Contains(view, "★") {
+		t.Fatal("Git view should identify its source column without marking buffered items")
 	}
 	press(runeKey("b"))
-	if !m.hasBuffered(filepath.Join(dir, "modified")) || !strings.Contains(m.View(), "★ modified") {
+	updated, _ := m.Update(bufferTimeoutMsg(m.bufferSequence))
+	m = updated.(model)
+	if !m.hasBuffered(filepath.Join(dir, "modified")) || strings.Contains(m.View(), "★") {
 		t.Fatal("b should add the selected Git item to the buffer")
 	}
 	press(runeKey("b"))
-	if m.hasBuffered(filepath.Join(dir, "modified")) {
-		t.Fatal("b should remove the selected Git item from the buffer")
+	updated, _ = m.Update(bufferTimeoutMsg(m.bufferSequence))
+	m = updated.(model)
+	if !m.hasBuffered(filepath.Join(dir, "modified")) || len(m.buffer) != 2 {
+		t.Fatal("adding an existing Git item must not remove or duplicate it")
 	}
 	press(runeKey("/"))
 	press(runeKey("removed"))
@@ -105,7 +109,7 @@ func TestGitSideView(t *testing.T) {
 	}
 	press(tea.KeyMsg{Type: tea.KeySpace})
 	press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
-	if m.sideGit || len(m.buffer) != 1 || !strings.Contains(m.View(), " Buffer ") {
+	if m.sideGit || len(m.buffer) != 2 || !strings.Contains(m.View(), " Buffer ") {
 		t.Fatal("switching back must preserve buffer")
 	}
 }

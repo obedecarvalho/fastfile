@@ -57,6 +57,11 @@ type model struct {
 	buffer                              []string
 	bufferFilter                        string
 	bufferSelected                      int
+	bufferIndex                         int
+	buffers                             [10]bufferState
+	bufferPrefixPath                    string
+	bufferPrefixRemoval                 bool
+	bufferSequence                      int
 	bufferOpen, bufferFocus, bufferZoom bool
 	bufferAutoZoom, savedColumnZoom     bool
 	sideGit                             bool
@@ -73,9 +78,10 @@ var helpLines = []string{
 	"→, l, Enter   Enter directory",
 	"←, h, Backspace   Go to parent directory",
 	"g / G         First / last item",
-	"[ / ]         Shift columns",
+	"[ / ]         Shift columns / switch buffers",
 	"z             Zoom / restore focused column",
-	"b             Add / remove item from buffer",
+	"b / b0-b9     Add to buffer 0 / chosen buffer",
+	"b / b0-b9     Remove / copy item in buffer sidebar",
 	"Space b       Open / close buffer",
 	"Space g       Open / close Git view",
 	"Space f       Focus files",
@@ -301,6 +307,7 @@ func (m *model) back() {
 
 type reloadMsg time.Time
 type yankTimeoutMsg int
+type bufferTimeoutMsg int
 
 func (m model) reloadTick() tea.Cmd {
 	interval := m.reloadInterval
@@ -318,6 +325,10 @@ func (m model) Init() tea.Cmd {
 }
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case bufferTimeoutMsg:
+		if int(msg) == m.bufferSequence && m.bufferPrefixPath != "" {
+			m.finishBufferPrefix()
+		}
 	case yankTimeoutMsg:
 		if int(msg) == m.yankSequence && m.yankPath != "" {
 			path := m.yankPath
@@ -355,6 +366,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyMsg:
 		key := msg.String()
+		if m.bufferPrefixPath != "" {
+			if len(key) == 1 && key[0] >= '0' && key[0] <= '9' {
+				path := m.bufferPrefixPath
+				m.bufferPrefixPath = ""
+				index := int(key[0] - '0')
+				m.addBufferAt(index, path)
+				return m, nil
+			}
+			m.finishBufferPrefix()
+		}
 		if m.yankPath != "" && key != "y" {
 			path := m.yankPath
 			m.yankPath = ""
@@ -489,7 +510,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch key {
 		case "b":
 			if e := c.chosen(); e != nil {
-				m.toggleBufferPath(filepath.Join(c.path, e.name))
+				return m.startBufferAdd(filepath.Join(c.path, e.name))
 			}
 		case "v", "e", "d":
 			e := c.chosen()
@@ -737,9 +758,6 @@ func (m model) View() string {
 						status = m.statusFor(filepath.Join(c.path, e.name))
 					}
 					text = e.name
-					if m.hasBuffered(filepath.Join(c.path, e.name)) {
-						text = "★ " + text
-					}
 					if e.link {
 						text += "@"
 					}
@@ -813,15 +831,15 @@ func (m model) View() string {
 			color := lipgloss.Color("7")
 			if (isBuffer && m.bufferFocus) || (!isBuffer && idx == m.focus && !m.bufferFocus) {
 				color = lipgloss.Color("2")
-			} else if !isBuffer && idx == m.focus && m.bufferFocus && m.sideGit {
-				// Keep the directory which supplies the Git repository visible.
+			} else if !isBuffer && idx == m.focus && m.bufferFocus {
+				// Keep the last focused file column visible while a sidebar has focus.
 				color = lipgloss.Color("6")
 			}
 			border := lipgloss.NewStyle().Foreground(color)
 			leftBorder := border
 			if !m.bufferFocus && idx-1 == m.focus {
 				leftBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-			} else if m.bufferFocus && m.sideGit && idx-1 == m.focus {
+			} else if m.bufferFocus && idx-1 == m.focus {
 				leftBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 			}
 			rightTop, rightSide, rightBottom := "┐", "│", "┘"
@@ -829,11 +847,15 @@ func (m model) View() string {
 				rightTop, rightSide, rightBottom = "", "", ""
 			}
 			top := strings.Repeat("─", width-2)
-			if !isBuffer && idx == m.focus && m.bufferFocus && m.sideGit && width >= 5 {
+			if !isBuffer && idx == m.focus && width >= 5 {
 				top = " ◇ " + strings.Repeat("─", width-5)
 			}
-			if isBuffer && width >= len(m.sideView().title())+4 {
-				title := " " + m.sideView().title() + " "
+			titleText := m.sideView().title()
+			if isBuffer && !m.sideGit && m.bufferIndex != 0 {
+				titleText = fmt.Sprintf("Buffer %d", m.bufferIndex)
+			}
+			if isBuffer && width >= len(titleText)+4 {
+				title := " " + titleText + " "
 				if m.sideGit && m.gitViewRoot != "" && m.gitViewBranch != "" {
 					title = " Git · " + filepath.Base(m.gitViewRoot) + " · " + m.gitViewBranch + " "
 				}

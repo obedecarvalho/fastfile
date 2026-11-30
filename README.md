@@ -45,7 +45,9 @@ Then run `fastfile` or `fastfile /home`.
 | g / G | First / last item |
 | [ / ] | Shift columns manually |
 | z | Zoom or restore the focused column |
-| b | Add or remove the selected item from the buffer (also in Git view) |
+| b / b0–b9 | Add the selected item to buffer 0 / the numbered buffer (also in Git view) |
+| b / b0–b9 (buffer sidebar) | Remove the selected item / also add it to the numbered buffer |
+| [ / ] (buffer sidebar) | Switch between nonempty buffers |
 | Space b | Open, focus, or close the buffer |
 | Space g | Open, focus, or close the Git status view |
 | Space f | Focus the files column |

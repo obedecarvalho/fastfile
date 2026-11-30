@@ -85,9 +85,6 @@ func (gitView) lines(m model) []string {
 		if err != nil {
 			relative = path
 		}
-		if m.hasBuffered(path) {
-			relative = "★ " + relative
-		}
 		lines = append(lines, "["+m.gitViewStatuses[path].marker()+"] "+relative)
 	}
 	return lines
@@ -112,7 +109,11 @@ func (gitView) key(m *model, key string) (bool, tea.Cmd) {
 	case "esc":
 		(gitView{}).setFilter(m, "")
 	case "b":
-		m.toggleBufferPath((gitView{}).path(*m))
+		path := (gitView{}).path(*m)
+		if path != "" {
+			_, cmd := m.startBufferAdd(path)
+			return true, cmd
+		}
 	case "r":
 		m.refresh()
 		if m.showGit {
@@ -208,6 +209,9 @@ func (m *model) refreshGitView(force bool) {
 }
 
 func (m *model) toggleSideView(git bool) {
+	if !git && len(m.buffer) == 0 {
+		m.navigateBuffer(1)
+	}
 	if m.bufferOpen && m.sideGit == git && !m.bufferFocus {
 		m.bufferFocus = true
 		return

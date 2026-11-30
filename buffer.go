@@ -8,9 +8,85 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+type bufferState struct {
+	paths    []string
+	filter   string
+	selected int
+}
+
+const bufferShortcutTimeout = 800 * time.Millisecond
+
+func (m *model) switchBuffer(index int) {
+	m.buffers[m.bufferIndex] = bufferState{m.buffer, m.bufferFilter, m.bufferSelected}
+	m.bufferIndex = index
+	state := m.buffers[index]
+	m.buffer, m.bufferFilter, m.bufferSelected = state.paths, state.filter, state.selected
+}
+
+func (m model) bufferHasItems(index int) bool {
+	if index == m.bufferIndex {
+		return len(m.buffer) > 0
+	}
+	return len(m.buffers[index].paths) > 0
+}
+
+func (m *model) navigateBuffer(direction int) {
+	for step := 1; step <= 10; step++ {
+		index := (m.bufferIndex + direction*step + 100) % 10
+		if m.bufferHasItems(index) {
+			m.switchBuffer(index)
+			return
+		}
+	}
+	if m.bufferIndex != 0 {
+		m.switchBuffer(0)
+	}
+}
+
+func (m *model) addBufferAt(index int, path string) bool {
+	if path == "" {
+		return false
+	}
+	paths := &m.buffers[index].paths
+	if index == m.bufferIndex {
+		paths = &m.buffer
+	}
+	for _, item := range *paths {
+		if item == path {
+			return false
+		}
+	}
+	*paths = append(*paths, path)
+	return true
+}
+
+func (m *model) startBufferAdd(path string) (tea.Model, tea.Cmd) {
+	m.bufferPrefixPath = path
+	m.bufferPrefixRemoval = false
+	m.bufferSequence++
+	sequence := m.bufferSequence
+	return *m, tea.Tick(bufferShortcutTimeout, func(time.Time) tea.Msg {
+		return bufferTimeoutMsg(sequence)
+	})
+}
+
+func (m *model) finishBufferPrefix() {
+	path := m.bufferPrefixPath
+	m.bufferPrefixPath = ""
+	if m.bufferPrefixRemoval {
+		m.removeBufferPath(path)
+		if len(m.buffer) == 0 {
+			m.navigateBuffer(1)
+		}
+	} else {
+		m.addBufferAt(0, path)
+	}
+}
 
 func (m model) bufferDisplayPath(path string) string {
 	root := m.initialDir
@@ -53,10 +129,7 @@ func (m *model) setBufferFilter(filter string) {
 	}
 }
 
-func (m *model) toggleBufferPath(path string) {
-	if path == "" {
-		return
-	}
+func (m *model) removeBufferPath(path string) {
 	for i, item := range m.buffer {
 		if item == path {
 			m.buffer = append(m.buffer[:i], m.buffer[i+1:]...)
@@ -64,7 +137,6 @@ func (m *model) toggleBufferPath(path string) {
 			return
 		}
 	}
-	m.buffer = append(m.buffer, path)
 }
 
 func (m model) hasBuffered(path string) bool {
@@ -96,6 +168,10 @@ func (m *model) bufferKey(key string) (bool, tea.Cmd) {
 	matches := m.bufferMatches()
 	last := max(0, len(matches)-1)
 	switch key {
+	case "[":
+		m.navigateBuffer(-1)
+	case "]":
+		m.navigateBuffer(1)
 	case "up", "k":
 		m.bufferSelected = max(0, m.bufferSelected-1)
 	case "down", "j":
@@ -113,7 +189,16 @@ func (m *model) bufferKey(key string) (bool, tea.Cmd) {
 	case "esc":
 		m.setBufferFilter("")
 	case "b":
-		m.toggleBufferPath(m.bufferPath())
+		path := m.bufferPath()
+		if path != "" {
+			m.bufferPrefixRemoval = true
+			m.bufferPrefixPath = path
+			m.bufferSequence++
+			sequence := m.bufferSequence
+			return true, tea.Tick(bufferShortcutTimeout, func(time.Time) tea.Msg {
+				return bufferTimeoutMsg(sequence)
+			})
+		}
 	case "v", "e", "d":
 		path := m.bufferPath()
 		if path == "" {
