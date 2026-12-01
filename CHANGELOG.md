@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- Ten session buffers, with shortcuts to add or copy items to a numbered buffer and switch between nonempty buffers.
+- Worktrees sidebar (`Space w`) with filtering, status indicators and navigation to a selected worktree.
+- `--show-hide` to show hidden files at startup.
+- Repository and branch information in the Git sidebar, including the commit hash for a detached HEAD.
+
+### Changed
+
+- Grouped Git sidebar changes into independently collapsible Staged and Unstaged sections. Files with changes in both appear in both sections; untracked files appear under Unstaged.
+- Side-view shortcuts now focus an open sidebar before closing it, and switch directly between views.
+- Improved Git status indicators to distinguish index and working-tree changes, including ignored files and staged deletions.
+
+### Fixed
+
+- Preview behavior when navigating empty directories.
+- Git status handling for deleted files and repository errors.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
