@@ -114,6 +114,40 @@ func TestGitSideView(t *testing.T) {
 	}
 }
 
+func TestGitSideViewSections(t *testing.T) {
+	root := t.TempDir()
+	m := model{gitViewRoot: root, gitViewStatuses: map[string]gitStatus{
+		filepath.Join(root, "both"):      {x: 'M', y: 'M'},
+		filepath.Join(root, "staged"):    {x: 'A', y: ' '},
+		filepath.Join(root, "unstaged"):  {x: ' ', y: 'D'},
+		filepath.Join(root, "untracked"): {x: '?', y: '?'},
+	}}
+	want := []string{"▾ Staged", "[MM] both", "[A.] staged", "▾ Unstaged", "[MM] both", "[.D] unstaged", "[??] untracked"}
+	lines := (gitView{}).lines(m)
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Fatalf("sections: got %v, want %v", lines, want)
+	}
+	m.gitViewSelected = 4
+	(gitView{}).setFilter(&m, "both")
+	if m.gitViewSelected != 3 || (gitView{}).path(m) != filepath.Join(root, "both") {
+		t.Fatal("filter should preserve the selected section for files in both")
+	}
+	m.gitViewSelected = 0
+	(gitView{}).key(&m, "enter")
+	if got := strings.Join((gitView{}).lines(m), "|"); got != "▸ Staged|▾ Unstaged|[MM] both" {
+		t.Fatalf("collapsed section: %s", got)
+	}
+	(gitView{}).key(&m, "down")
+	(gitView{}).key(&m, "enter")
+	if got := strings.Join((gitView{}).lines(m), "|"); got != "▸ Staged|▸ Unstaged" {
+		t.Fatalf("both sections collapsed: %s", got)
+	}
+	(gitView{}).key(&m, "enter")
+	if (gitView{}).selected(m) != 1 || (gitView{}).path(m) != "" {
+		t.Fatal("expanding should retain the header selection")
+	}
+}
+
 func TestSideViewShortcutFocusAndClose(t *testing.T) {
 	for _, tc := range []struct {
 		key string

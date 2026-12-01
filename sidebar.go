@@ -61,18 +61,14 @@ func (gitView) title() string         { return "Git" }
 func (gitView) filter(m model) string { return m.gitViewFilter }
 func (gitView) selected(m model) int  { return m.gitViewSelected }
 func (gitView) path(m model) string {
-	matches := m.gitViewMatches()
-	if m.gitViewSelected >= 0 && m.gitViewSelected < len(matches) {
-		return matches[m.gitViewSelected]
-	}
-	return ""
+	return m.gitViewSelection().path
 }
 func (gitView) setFilter(m *model, filter string) {
-	selected := (gitView{}).path(*m)
+	selected := m.gitViewSelection()
 	m.gitViewFilter = filter
-	m.gitViewSelected = 0
-	for i, path := range m.gitViewMatches() {
-		if path == selected {
+	m.gitViewSelected = min(1, max(0, len(m.gitViewRows())-1))
+	for i, entry := range m.gitViewRows() {
+		if entry == selected {
 			m.gitViewSelected = i
 			break
 		}
@@ -80,7 +76,20 @@ func (gitView) setFilter(m *model, filter string) {
 }
 func (gitView) lines(m model) []string {
 	var lines []string
-	for _, path := range m.gitViewMatches() {
+	for _, entry := range m.gitViewRows() {
+		if entry.path == "" {
+			arrow := "▾"
+			if (entry.staged && m.gitStagedCollapsed) || (!entry.staged && m.gitUnstagedCollapsed) {
+				arrow = "▸"
+			}
+			if entry.staged {
+				lines = append(lines, arrow+" Staged")
+			} else {
+				lines = append(lines, arrow+" Unstaged")
+			}
+			continue
+		}
+		path := entry.path
 		relative, err := filepath.Rel(m.gitViewRoot, path)
 		if err != nil {
 			relative = path
@@ -90,8 +99,17 @@ func (gitView) lines(m model) []string {
 	return lines
 }
 func (gitView) key(m *model, key string) (bool, tea.Cmd) {
-	last := max(0, len(m.gitViewMatches())-1)
+	last := max(0, len(m.gitViewRows())-1)
 	switch key {
+	case "enter":
+		rows := m.gitViewRows()
+		if m.gitViewSelected >= 0 && m.gitViewSelected < len(rows) && rows[m.gitViewSelected].path == "" {
+			if rows[m.gitViewSelected].staged {
+				m.gitStagedCollapsed = !m.gitStagedCollapsed
+			} else {
+				m.gitUnstagedCollapsed = !m.gitUnstagedCollapsed
+			}
+		}
 	case "up", "k":
 		m.gitViewSelected = max(0, m.gitViewSelected-1)
 	case "down", "j":
@@ -154,19 +172,62 @@ func (m model) sideView() sidebarView {
 	return bufferView{}
 }
 
-func (m model) gitViewMatches() []string {
-	var paths []string
-	for path := range m.gitViewStatuses {
+type gitViewEntry struct {
+	path   string
+	staged bool
+}
+
+func (m model) gitViewEntries() []gitViewEntry {
+	var staged, unstaged []gitViewEntry
+	for path, status := range m.gitViewStatuses {
 		relative, err := filepath.Rel(m.gitViewRoot, path)
 		if err != nil {
 			relative = path
 		}
 		if strings.Contains(strings.ToLower(relative), strings.ToLower(m.gitViewFilter)) {
-			paths = append(paths, path)
+			if status.x != 0 && status.x != ' ' && status.x != '?' {
+				staged = append(staged, gitViewEntry{path, true})
+			}
+			if status.y != 0 && status.y != ' ' {
+				unstaged = append(unstaged, gitViewEntry{path, false})
+			}
 		}
 	}
-	sort.Strings(paths)
+	sort.Slice(staged, func(i, j int) bool { return staged[i].path < staged[j].path })
+	sort.Slice(unstaged, func(i, j int) bool { return unstaged[i].path < unstaged[j].path })
+	return append(staged, unstaged...)
+}
+
+func (m model) gitViewMatches() []string {
+	var paths []string
+	for _, entry := range m.gitViewEntries() {
+		paths = append(paths, entry.path)
+	}
 	return paths
+}
+
+func (m model) gitViewRows() []gitViewEntry {
+	var rows []gitViewEntry
+	var previous *bool
+	for _, entry := range m.gitViewEntries() {
+		if previous == nil || *previous != entry.staged {
+			rows = append(rows, gitViewEntry{staged: entry.staged})
+			value := entry.staged
+			previous = &value
+		}
+		if (entry.staged && !m.gitStagedCollapsed) || (!entry.staged && !m.gitUnstagedCollapsed) {
+			rows = append(rows, entry)
+		}
+	}
+	return rows
+}
+
+func (m model) gitViewSelection() gitViewEntry {
+	entries := m.gitViewRows()
+	if m.gitViewSelected >= 0 && m.gitViewSelected < len(entries) {
+		return entries[m.gitViewSelected]
+	}
+	return gitViewEntry{}
 }
 
 // refreshGitView follows the focused directory, retaining selection on refresh.
@@ -178,10 +239,13 @@ func (m *model) refreshGitView(force bool) {
 	if err == nil && root == m.gitViewRoot && !force && m.gitViewError == "" {
 		return
 	}
-	selected := (gitView{}).path(*m)
+	selected := m.gitViewSelection()
+	hadSelection := len(m.gitViewRows()) > 0
 	if root != m.gitViewRoot {
 		m.gitViewFilter = ""
-		selected = ""
+		selected = gitViewEntry{}
+		hadSelection = false
+		m.gitStagedCollapsed, m.gitUnstagedCollapsed = false, false
 	}
 	m.gitViewRoot = root
 	m.gitViewStatuses = nil
@@ -202,9 +266,9 @@ func (m *model) refreshGitView(force bool) {
 			}
 		}
 	}
-	m.gitViewSelected = 0
-	for i, path := range m.gitViewMatches() {
-		if path == selected {
+	m.gitViewSelected = min(1, max(0, len(m.gitViewRows())-1))
+	for i, entry := range m.gitViewRows() {
+		if hadSelection && entry == selected {
 			m.gitViewSelected = i
 			break
 		}

@@ -44,7 +44,9 @@ With the buffer focused, use the usual movement keys, `g`/`G` or Page Up/Page Do
 
 ### Git status view
 
-Press `Space g` to open the Git status view in the same side column; `Space b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and lists changed and untracked files (not ignored files), with paths relative to the repository root and status markers. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
+Press `Space g` to open the Git status view in the same side column; `Space b` switches back to the buffer without losing its contents. The Git view follows the repository of the focused directory column and groups files into Staged and Unstaged sections, with paths relative to the repository root and status markers. Untracked files appear under Unstaged; ignored files are omitted. A file changed both in the index and working tree appears in both sections. It works independently of the `Ctrl+g` indicators. Filtering, navigation, focus and zoom work like the buffer; `v`, `e`, and `d` act on the selected file. Deleted files remain listed, and `d` can be used on them. The filter is cleared when changing repositories. The view updates when opened, on `r`, after external commands, and with `--reload`; it reports a clean repository, a directory outside a repository, and Git errors separately.
+
+Select a section heading and press `Enter` to expand or collapse it. The sections can be controlled independently.
 
 The sidebar header shows the repository directory name and current branch. For a detached HEAD it shows `detached` and the short commit hash. The header is truncated when the sidebar is too narrow.
 

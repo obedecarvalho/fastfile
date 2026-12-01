@@ -34,49 +34,50 @@ type column struct {
 }
 
 type model struct {
-	columns                             []column
-	git                                 map[string]gitStatus
-	focus                               int
-	allowParent                         bool
-	reload                              bool
-	reloadInterval                      time.Duration
-	showGit                             bool
-	hidden                              bool
-	compactDirs                         bool
-	order, width, height, start         int
-	editing                             bool
-	showHelp                            bool
-	zoomColumn                          bool
-	helpOffset                          int
-	selected                            bool
-	spacePrefix                         bool
-	yankPath                            string
-	yankSequence                        int
-	message                             string
-	configPath                          string
-	initialDir                          string
-	buffer                              []string
-	bufferFilter                        string
-	bufferSelected                      int
-	bufferIndex                         int
-	buffers                             [10]bufferState
-	bufferPrefixPath                    string
-	bufferPrefixRemoval                 bool
-	bufferSequence                      int
-	bufferOpen, bufferFocus, bufferZoom bool
-	bufferAutoZoom, savedColumnZoom     bool
-	sideGit                             bool
-	sideWorktrees                       bool
-	worktreeRoot, worktreeFilter        string
-	worktreeError                       string
-	worktreeSelected                    int
-	worktrees                           []worktree
-	gitViewRoot, gitViewFilter          string
-	gitViewBranch                       string
-	gitViewError                        string
-	gitViewSelected                     int
-	gitViewStatuses                     map[string]gitStatus
-	sidebarWidthPercent                 int
+	columns                                  []column
+	git                                      map[string]gitStatus
+	focus                                    int
+	allowParent                              bool
+	reload                                   bool
+	reloadInterval                           time.Duration
+	showGit                                  bool
+	hidden                                   bool
+	compactDirs                              bool
+	order, width, height, start              int
+	editing                                  bool
+	showHelp                                 bool
+	zoomColumn                               bool
+	helpOffset                               int
+	selected                                 bool
+	spacePrefix                              bool
+	yankPath                                 string
+	yankSequence                             int
+	message                                  string
+	configPath                               string
+	initialDir                               string
+	buffer                                   []string
+	bufferFilter                             string
+	bufferSelected                           int
+	bufferIndex                              int
+	buffers                                  [10]bufferState
+	bufferPrefixPath                         string
+	bufferPrefixRemoval                      bool
+	bufferSequence                           int
+	bufferOpen, bufferFocus, bufferZoom      bool
+	bufferAutoZoom, savedColumnZoom          bool
+	sideGit                                  bool
+	sideWorktrees                            bool
+	worktreeRoot, worktreeFilter             string
+	worktreeError                            string
+	worktreeSelected                         int
+	worktrees                                []worktree
+	gitViewRoot, gitViewFilter               string
+	gitViewBranch                            string
+	gitViewError                             string
+	gitViewSelected                          int
+	gitStagedCollapsed, gitUnstagedCollapsed bool
+	gitViewStatuses                          map[string]gitStatus
+	sidebarWidthPercent                      int
 }
 
 var helpLines = []string{
@@ -875,6 +876,9 @@ func (m model) View() string {
 				}
 				text = fit(text, contentWidth)
 				style := lipgloss.NewStyle()
+				if m.sideGit && !m.sideWorktrees && i < len(m.gitViewRows()) && m.gitViewRows()[i].path == "" {
+					style = style.Bold(true).Foreground(lipgloss.Color("6"))
+				}
 				if i == selected && len(linesForView) > 0 && m.bufferFocus {
 					style = style.Reverse(true).Foreground(lipgloss.Color("2")).Bold(true)
 				}

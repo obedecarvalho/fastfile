@@ -30,7 +30,7 @@ func TestCopySelectedPath(t *testing.T) {
 	for _, m := range []model{
 		{columns: []column{c}},
 		{columns: []column{c}, bufferFocus: true, buffer: []string{path}},
-		{columns: []column{c}, bufferFocus: true, sideGit: true, gitViewRoot: dir, gitViewStatuses: map[string]gitStatus{path: {}}},
+		{columns: []column{c}, bufferFocus: true, sideGit: true, gitViewRoot: dir, gitViewSelected: 1, gitViewStatuses: map[string]gitStatus{path: {x: ' ', y: 'M'}}},
 	} {
 		y := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")}
 		updated, cmd := m.Update(y)
